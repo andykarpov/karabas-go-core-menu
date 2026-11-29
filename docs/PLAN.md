@@ -272,6 +272,13 @@ and the MIDI as a video (fluidsynth: not the sound of the SAM2695).
 
 ## Open items
 
+- ESP8266 reset at the start of the boot core on Go / Mini (user, 2026-11-29): the boot core itself pulses
+  `ESP_RESET_N` (FPGA K6, now held Z in the Go / Mini tops) low for ~50 ms after its start; no firmware change.
+  Why: the term core (26112901+) runs the ESP UART at 921600 (`AT+UART_CUR`, not stored) while a link is open;
+  a core switch in the middle of a session leaves the module at 921600, and the boot core bridge (Setup Wi-Fi,
+  NTP, `AT+KARABAS=esp`, fixed 115200 in `esp8266.vhd`) and other ESP cores do not hear it. After the reset the
+  module is back at its stored 115200 and rejoins Wi-Fi in a few seconds. Mini G needs nothing: there the firmware
+  resets the ESP (MCU GPIO29) at every core load.
 - Backlog of Ф6 (core groups, later): `group` in `core.json` -> the CORE record of kgo2 (make_core of
   tools), `CORES ITEM` 6th field in the firmware, the key in the cores at their builds; Recent / Favorites.
 - FS sandbox for other cores: a `core.json` key with the allowed roots (tools `make_core`).
