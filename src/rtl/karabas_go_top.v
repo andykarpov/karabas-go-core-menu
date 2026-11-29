@@ -132,7 +132,6 @@ module karabas_go_top (
 );
 
 // unused signals
-assign ESP_RESET_N 	= 1'bZ;
 assign ESP_BOOT_N 	= 1'bZ;
 assign FLASH_CS_N 	= 1'b1;
 assign FLASH_DI 		= 1'b1;
@@ -203,6 +202,14 @@ BUFGMUX bufgmux_pix(.I0(pll_clk[3]), .I1(pll_clk[0]), .O(clk_pix), .S(pix_sel));
 reg [1:0] areset_cpu = 2'b11;
 always @(posedge clk_cpu) areset_cpu <= { areset_cpu[0], areset };
 wire reset_cpu = areset_cpu[1];
+
+// ESP8266 reset at the start of the boot core (docs/PLAN.md): ESP_RESET_N low for 2^22 clk_cpu (56 ms) from the
+// configuration, then Z (the pull-up of the board). The term core leaves the module at 921600 (AT+UART_CUR) after a
+// core switch; after the reset it is back at its stored 115200 (esp8266.vhd). The Mini G has no ESP_RESET_N pin
+// (the firmware resets the ESP at every core load). ESP_BOOT_N stays Z: the module boots from its flash.
+reg [22:0] esp_rst_cnt = 23'd0;
+always @(posedge clk_cpu) if (!esp_rst_cnt[22]) esp_rst_cnt <= esp_rst_cnt + 1'd1;
+assign ESP_RESET_N = esp_rst_cnt[22] ? 1'bZ : 1'b0;
 
 // midi clk 12mhz out
 ODDR2 u_midi_clk (.Q(MIDI_CLK), .C0(clk_12mhz), .C1(~clk_12mhz), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(1'b0), .S(1'b0));

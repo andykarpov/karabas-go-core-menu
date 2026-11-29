@@ -273,7 +273,9 @@ and the MIDI as a video (fluidsynth: not the sound of the SAM2695).
 ## Open items
 
 - ESP8266 reset at the start of the boot core on Go / Mini (user, 2026-11-29): the boot core itself pulses
-  `ESP_RESET_N` (FPGA K6, now held Z in the Go / Mini tops) low for ~50 ms after its start; no firmware change.
+  `ESP_RESET_N` (FPGA K6, held Z in the Go / Mini tops before) low for ~50 ms after its start; no firmware change.
+  Done in build 26112901: the Go / Mini tops hold it low for 2^22 clk_cpu (56 ms) from the configuration, then Z;
+  ESP_BOOT_N stays Z. Not on a board yet (Go / Mini).
   Why: the term core (26112901+) runs the ESP UART at 921600 (`AT+UART_CUR`, not stored) while a link is open;
   a core switch in the middle of a session leaves the module at 921600, and the boot core bridge (Setup Wi-Fi,
   NTP, `AT+KARABAS=esp`, fixed 115200 in `esp8266.vhd`) and other ESP cores do not hear it. After the reset the
