@@ -21,7 +21,7 @@ enum { RPC_UPDATE = 5 };
 enum { U_BEGIN = 0, U_WRITE = 1, U_COMMIT = 2, U_ABORT = 3 };
 enum { P_NONE, P_INDEX, P_FILE };
 
-#define INDEX_MAX 16384
+#define INDEX_MAX 65536           // format 2: ~12 KB for 70 cores (2026-12-04)
 #define BLOCK 508
 #define TRIES 3
 
@@ -47,8 +47,9 @@ static void fail(const char *why) {
 
 // ---- the check ----
 
+static uint8_t index_cut;          // the index did not fit: an error, not a list without its last cores
 static void index_sink(const uint8_t *d, uint32_t n) {
-  if (index_n + n > INDEX_MAX) n = INDEX_MAX - index_n;
+  if (index_n + n > INDEX_MAX) { n = INDEX_MAX - index_n; index_cut = 1; }
   memcpy(index_buf + index_n, d, n);
   index_n += n;
 }
@@ -161,7 +162,7 @@ void us_check(void) {
     us.fw_have[8] = 0;
     us.fw_service = (buf[10] | buf[11] << 8) >> RPC_UPDATE & 1;
   }
-  index_n = 0;
+  index_n = 0; index_cut = 0;
   phase = P_INDEX;
   esp_own(1);
   http_get(UPD_HOST, UPD_PATH "index.txt", 0, index_sink);
@@ -306,6 +307,7 @@ int us_tick(void) {
     if (st == HTTP_ERROR) { fail(http_error()); return 1; }
     if (st != HTTP_DONE) return 0;
     phase = P_NONE;
+    if (index_cut) { fail("The list is too long: update the menu"); return 1; }
     if (index_n < 40 || strncmp(index_buf, "# karabas.uk core mirror", 24) != 0) { fail("Bad list from the server"); return 1; }
     int board = 0;
     uint8_t buf[16];
