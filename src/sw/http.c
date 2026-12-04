@@ -21,7 +21,7 @@ enum { S_IDLE, S_MODE, S_CLOSE0, S_START, S_PROMPT, S_SENT, S_RECV, S_CLOSE, S_D
 #define RECV_MAX 1024            // asked of AT+CIPRECVDATA at once: a reply fits the 2048 rx fifo of esp8266.vhd
 #define START_MS 25000           // a connect takes ~8 s (the DNS of the module)
 #define STALL_MS 20000           // no data for this long: the download stops
-#define RETRY_MS 100             // asked again after an ERROR of CIPRECVDATA (no data yet)
+#define RETRY_MS 20              // asked again after an ERROR of CIPRECVDATA (no data yet), or at once on +IPD
 
 static uint8_t step = S_IDLE;
 static const char *err;
@@ -35,7 +35,11 @@ static uint32_t timer, stall;
 static char lb[48];              // the line so far (longer lines are cut: only the short ones matter)
 static uint8_t lb_n;
 static uint32_t data_left;       // raw bytes of a +CIPRECVDATA still to come
-static uint8_t got_ok, got_error, got_prompt, closed, connected, send_ok;
+static uint8_t got_ok, got_error, got_prompt, closed, connected, send_ok, ipd;
+http_stats_t http_stats;
+static uint32_t wait_from;
+
+void http_stats_clear(void) { memset(&http_stats, 0, sizeof(http_stats)); }
 
 // the response
 static char hdr[768];
@@ -65,6 +69,13 @@ static void send_cmd(const char *cmd) {
   esp_write(cmd, strlen(cmd));
   esp_write("\r\n", 2);
   timer = R_MS;
+}
+
+// the next piece asked of the module
+static void ask(void) {
+  ipd = 0;
+  http_stats.asks++;
+  send_cmd(recv_cmd);
 }
 
 // the head of the response: the status, Content-Length
@@ -103,6 +114,7 @@ static void line_end(void) {
   else if (!strcmp(lb, "SEND OK")) send_ok = 1;
   else if (!strcmp(lb, "CLOSED") || !strcmp(lb, "0,CLOSED")) closed = 1;
   else if (!strcmp(lb, "CONNECT") || !strcmp(lb, "ALREADY CONNECTED")) connected = 1;
+  else if (!strncmp(lb, "+IPD,", 5)) ipd = 1;                   // the module has data again
   lb_n = 0;
 }
 
@@ -141,7 +153,7 @@ void http_get(const char *host, const char *path, uint32_t from, http_sink to) {
   sink = to;
   err = 0;
   hdr_n = 0; in_body = 0; status = 0; length = 0; got = 0; has_length = 0;
-  closed = connected = send_ok = 0;
+  closed = connected = send_ok = ipd = 0;
   step = S_MODE;
   send_cmd("AT+CIPRECVMODE=1");
 }
@@ -178,18 +190,24 @@ int http_poll(void) {
       else if (got_error || dt > 3000) fail("Cannot send the request");
       break;
     case S_SENT:
-      if (send_ok) { step = S_RECV; stall = R_MS; wait_until = 0; send_cmd(recv_cmd); }
+      if (send_ok) { step = S_RECV; stall = R_MS; wait_until = 0; ask(); }
       else if (got_error || dt > 10000) fail("Cannot send the request");
       break;
     case S_RECV:
       if (in_body && has_length && got >= length) { step = S_CLOSE; send_cmd("AT+CIPCLOSE"); break; }
       if (data_left) break;
-      if (got_ok) send_cmd(recv_cmd);
+      if (got_ok) ask();
       else if (got_error) {
         if (closed) { fail("The server closed the connection"); break; }
         got_error = 0;
+        http_stats.empty++;
+        wait_from = R_MS;
         wait_until = R_MS + RETRY_MS;
-      } else if (wait_until && (int32_t) (R_MS - wait_until) >= 0) { wait_until = 0; send_cmd(recv_cmd); }
+      } else if (wait_until && (ipd || (int32_t) (R_MS - wait_until) >= 0)) {
+        wait_until = 0;
+        http_stats.wait_ms += R_MS - wait_from;
+        ask();
+      }
       if (R_MS - stall > STALL_MS) fail("No data from the server");
       break;
     case S_CLOSE:

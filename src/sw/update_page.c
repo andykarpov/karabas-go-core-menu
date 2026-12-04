@@ -5,6 +5,8 @@
 #include "setup_ui.h"
 #include "update.h"
 #include "rpc.h"
+#include "http.h"
+#include "mmio.h"
 
 enum { HIT_CHECK = 10, HIT_INSTALL, HIT_OK, HIT_RESTART, HIT_STOP, HIT_ROW = 100 };
 
@@ -68,7 +70,8 @@ static void list(void) {
   mb(m, sizeof(m), bytes);
   if (!s->fw_service) gfx_text_left(&f27, px + 16, py + TAB_H / 2, fit(&f27, "Update the firmware first", pw - 200), gfx_ramp_alpha(ERROR_COLOR));
   else {
-    snprintf(b, sizeof(b), "%d chosen, %s", n, m);
+    if (n) snprintf(b, sizeof(b), "%d to install, %s", n, m);
+    else snprintf(b, sizeof(b), "All up to date");
     gfx_text_left(&f27, px + 16, py + TAB_H / 2, b, gfx_ramp_alpha(look.copyright));
   }
   page_button(px + pw - 16 - 160, py, 160, "Install", s->row < 0, pfocused, HIT_INSTALL);
@@ -117,7 +120,7 @@ static void draw(int x, int y, int w, int h, int focused) {
     case US_INSTALL: {
       const upd_entry_t *e = &s->e[s->cur < 0 ? 0 : s->cur];
       int done = s->ok + s->failed, total = done;
-      for (int k = s->cur; k < s->n; k++) if (k >= 0 && s->e[k].sel) total++;
+      for (int k = s->cur; k < s->n; k++) if (k >= 0 && us_wanted(&s->e[k])) total++;
       int bw = w - 32;
       snprintf(b, sizeof(b), "%d of %d: %s", done + 1, total, e->name);
       message(y + STEP / 2, b, look.text);
@@ -130,6 +133,14 @@ static void draw(int x, int y, int w, int h, int focused) {
         uint32_t left = (s->total_size - s->total_done) / s->speed;
         snprintf(b, sizeof(b), "%lu KB/s, %lu:%02lu left", (unsigned long) (s->speed / 1024), (unsigned long) (left / 60), (unsigned long) (left % 60));
         message(y + STEP * 4 + 16, b, look.copyright);
+      }
+      { // where the time goes (the speed of the downloads, 2026-12-04): the line, RPC WRITE, the waits
+        uint32_t el = R_MS - s->t0;
+        if (!el) el = 1;
+        snprintf(b, sizeof(b), "%s, write %lu%%, wait %lu%%, %lu of %lu empty", s->fast ? "921600" : "115200",
+                 (unsigned long) ((uint64_t) s->write_ms * 100 / el), (unsigned long) ((uint64_t) http_stats.wait_ms * 100 / el),
+                 (unsigned long) http_stats.empty, (unsigned long) http_stats.asks);
+        if (!s->failed) message(y + STEP * 5 + 16, b, look.copyright);
       }
       if (s->failed) message(y + STEP * 5 + 16, s->last_error, ERROR_COLOR);
       page_button(bx, y + STEP * 6 + 8, 140, "Stop", 1, focused, HIT_STOP);
@@ -216,7 +227,8 @@ static const char *hint(void) {
       const upd_entry_t *e = &s->e[s->row];
       char m[16];
       mb(m, sizeof(m), e->size);
-      if (e->state == UE_NEW) snprintf(b, sizeof(b), "Not on the card, server %s, %s", e->build, m);
+      if (!e->sel) snprintf(b, sizeof(b), "Not kept up to date (off)");
+      else if (e->state == UE_NEW) snprintf(b, sizeof(b), "Not on the card, server %s, %s", e->build, m);
       else snprintf(b, sizeof(b), "Card %s, server %s, %s", e->have, e->build, m);
       return b;
     }
@@ -229,7 +241,7 @@ static const char *hint(void) {
 
 static const char *keys(void) {
   switch (us_state()->screen) {
-    case US_LIST: return "Enter: choose / install   A: all new   N: none   Esc: back";
+    case US_LIST: return "Enter: on / off   I: install   A: all   N: none   Esc: back";
     case US_INSTALL: case US_CHECK: return "Esc: stop";
     case US_DONE: return "Enter: OK";
     default: return "Enter: check   Esc: back";

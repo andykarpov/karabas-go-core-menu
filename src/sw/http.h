@@ -16,3 +16,9 @@ const char *http_error(void);    // the reason of HTTP_ERROR
 int http_status(void);           // the status code of the response, 0 none yet
 uint32_t http_length(void);      // the body bytes of the response (Content-Length), 0 unknown yet
 uint32_t http_got(void);         // the body bytes given to the sink
+
+// the counters of the receive (the speed of Setup > Updates): AT+CIPRECVDATA sent, the ones that found
+// no data (ERROR), the ms spent waiting after those; reset by http_stats_clear
+typedef struct { uint32_t asks, empty, wait_ms; } http_stats_t;
+extern http_stats_t http_stats;
+void http_stats_clear(void);

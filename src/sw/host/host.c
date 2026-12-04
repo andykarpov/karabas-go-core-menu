@@ -74,6 +74,7 @@ static const char *ini[][3] = {
   { "setup", "debug", "1" }, { "setup", "dvi_only", "0" }, { "setup", "core_sort", "name" }, { "setup", "tz", "+01:00" },
   { "matrix", "enabled", "1" }, { "matrix", "brightness", "1" },
   { "autoload", "enabled", "0" }, { "autoload", "timeout", "10" }, { "autoload", "core", "profi" },
+  { "update_ignore", "agon.kg", "1" },
   { "ft812", "time", "1" }, { "ft812", "date", "1" }, { "ft812", "char", "1" }, { "ft812", "mouse_speed", "5" },
   { "ft812", "sound", "1" }, { "ft812", "click", "1" }, { "ft812", "video_mode", "0" },
   { "ft812", "color_bg", "000608" }, { "ft812", "color_gradient", "006a80" }, { "ft812", "color_button", "0e2228" },
@@ -398,7 +399,7 @@ int main(int argc, char **argv) {
     us_select(0);
     for (int k = 0; k < us_state()->n; k++) {
       uint32_t n; uint8_t *f = fake_mirror_read(us_state()->e[k].file, &n);
-      if (f && strcmp(us_state()->e[k].file, "boot.kg") != 0) us_toggle(k);
+      if (f) us_toggle(k);
       free(f);
     }
     keys("uuuuuuu");                             dump("33_updates_chosen");

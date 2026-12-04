@@ -14,7 +14,9 @@ enum { UE_NEW, UE_UPDATE, UE_SAME, UE_OLDER };   // not on the card, newer, the 
 typedef struct {
   char file[33], name[33], build[9], have[9], sha[65];
   uint32_t size;
-  uint8_t state, sel;
+  uint8_t state;
+  uint8_t sel;                   // kept up to date (kgff): installed when new or newer; off = in [update_ignore]
+  uint8_t ignored;               // as karabas.ini [update_ignore] has it
 } upd_entry_t;
 
 enum { US_IDLE, US_CHECK, US_LIST, US_INSTALL, US_DONE, US_ERROR };
@@ -31,14 +33,19 @@ typedef struct {
   uint32_t file_done, total_done, total_size, t0, speed;   // speed: bytes / s
   int ok, failed, boot_done;     // results; boot.kg installed (the menu starts again)
   char last_error[64];
+  // the speed counters (the screen of the install): the ESP at 921600, ms in RPC WRITE, the
+  // receive (http_stats)
+  int fast;
+  uint32_t write_ms;
 } us_t;
 
 const us_t *us_state(void);
 void us_check(void);             // the index downloaded and compared
-void us_install(void);           // the chosen entries, boot.kg last
+void us_install(void);           // the entries kept and new or newer, boot.kg last
 void us_cancel(void);            // a download stopped (its .tmp dropped)
 void us_toggle(int i);
-void us_select(int which);       // 0 none, 1 the new and newer ones
-int us_selected(uint32_t *bytes);
+void us_select(int which);       // 0 none, 1 all
+int us_selected(uint32_t *bytes);   // to install: kept and new or newer
+int us_wanted(const upd_entry_t *e);
 int us_tick(void);               // 1: draw again
-void us_leave(void);             // Setup left: the ESP free
+void us_leave(void);             // Setup left: the ESP free, the ticks saved
