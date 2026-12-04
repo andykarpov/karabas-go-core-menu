@@ -1,0 +1,18 @@
+// HTTP/1.1 GET over the ESP8266 (AT 1.7, one TCP connection, passive receive mode), polled from the
+// main loop: the core updates from the mirror of karabas.uk (plain HTTP: the module has no TLS).
+#pragma once
+#include <stdint.h>
+
+enum { HTTP_IDLE, HTTP_BUSY, HTTP_DONE, HTTP_ERROR };
+
+// the body as it comes, in pieces (data of the response with the status 200 / 206 only)
+typedef void (*http_sink)(const uint8_t *data, uint32_t n);
+
+// GET http://<host><path>; from > 0 asks the bytes from there on (Range: a broken download goes on)
+void http_get(const char *host, const char *path, uint32_t from, http_sink sink);
+int http_poll(void);             // HTTP_BUSY until DONE or ERROR
+void http_cancel(void);          // the connection closed, IDLE
+const char *http_error(void);    // the reason of HTTP_ERROR
+int http_status(void);           // the status code of the response, 0 none yet
+uint32_t http_length(void);      // the body bytes of the response (Content-Length), 0 unknown yet
+uint32_t http_got(void);         // the body bytes given to the sink

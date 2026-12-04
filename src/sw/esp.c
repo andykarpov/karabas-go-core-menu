@@ -38,6 +38,16 @@ void esp_pump(void) {
 
 static int esp_read(void) { esp_pump(); return head != tail ? ring[tail++ % RING] : -1; }
 
+int esp_getc(void) { return esp_read(); }
+
+void esp_write(const void *data, uint32_t n) {
+  const uint8_t *p = data;
+  if (!owned) esp_own(1);
+  while (n--) hw_tx(*p++);
+}
+
+void esp_flush_input(void) { esp_pump(); tail = head; }
+
 static void esp_print(const char *s) {
   // the 256 bytes of the fifo of esp8266.vhd: a command is shorter
   while (*s) hw_tx((uint8_t) *s++);
