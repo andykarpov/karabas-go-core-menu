@@ -54,6 +54,7 @@ master before it.
 | Ф4 | The boot UI removed from the firmware; Go and Mini builds; **release of the minimal version** | sims, the three boards, one PR per repo |
 | Ф5 | Later iterations: two-panel file manager (copy / move / delete between the cards, see below), RPC FS (generic, sandboxed) + the guide for other cores | UI approval, hw |
 | Ф6 | Core groups (see below): one level of groups in the core list, the defaults of the menu, `[groups]` of karabas.ini, a core moved to another group; later the `group` key of `core.json` (kgo2), Recent / Favorites | UI approval, hw |
+| Ф7 | Core updates over the internet (see below): `cores/index.json` in karabas-go, the firmware service `UPDATE`, Setup > Updates, the ESP uart at 921600 | the TLS check on the bench, UI approval, hw |
 
 ## Ф4: what leaves the firmware (user, 2026-11-21: the FT812 menu is not needed any more)
 
@@ -269,6 +270,38 @@ and the MIDI as a video (fluidsynth: not the sound of the SAM2695).
   power-up), the autoload counts after it; Setup > Display > Boot animation (`[ft812] intro`, on by
   default) turns it off (tb_menu_soc runs with intro=0). The parts are in `src/sw/fx.c`. Tested on the board, not in
   the SoC sim (the time of a frame on the CPU not measured there; the drawing is time driven).
+
+## Ф7: core updates over the internet (user, 2026-12-04)
+
+Check, download and install the `.kg` of `andykarpov/karabas-go` `cores/` from the boot core, as
+kgff (xdemax/kgff, the desktop flasher) does from a PC.
+
+- The list: `cores/index.json`, written by `sync_cores.py` of the Sync cores workflow of karabas-go
+  with each sync: per file the name, id, build, board mask, size, sha256 (~6 KB, one request). Not
+  signed (user). kgff can read it instead of its 64 KB Range header reads.
+- The transport: first `AT+CIPSTART="SSL","raw.githubusercontent.com",443` on the ESP8266 (a check
+  on the bench decides). If its TLS fails: TLS on the menu CPU (BearSSL, the ESP as plain TCP,
+  `AT+CIPRECVMODE=1`, the root certificates in `menu.bin`, the time from NTP). The last resort: an
+  HTTP mirror on karabas.uk (user).
+- The ESP uart at 921600 (user): a baud setting in `esp8266.vhd` (fifo 2048 + CTS are there),
+  `AT+UART_CUR` while the CPU has the uart, back to 115200 for the MCU. 115200 is ~10 KB/s: a core
+  of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s.
+- The file on the card is the whole `.kg` as in the repo (user), all boards.
+- The write: a narrow firmware RPC service `UPDATE` (not FS with write): `BEGIN` (file, size) ->
+  `/update/<file>.tmp`, `WRITE` blocks, the CPU checks the sha256 of the stream, `COMMIT` moves
+  the old file into `backup_<yyyy-MM-dd_HH-mm-ss>/` with `backup.json` (the layout of kgff, so its
+  Shift+BACKUP works) and renames the `.tmp`. A broken download leaves only the `.tmp`.
+- `boot.kg` last, after its sha256; the firmware loads the backup one when the new one gives no
+  HELLO in N s (ties with "the boot core in the flash of the RP2040").
+- The MCU firmware: shown only (installed / latest, "update with kgff or BOOTSEL").
+- UI: Setup > Updates: Check (to the Wi-Fi page when not connected), rows "name, installed ->
+  available, size, state" (new / newer on the card / not for this board / up to date), select,
+  All / New, ignore (`[update]` of karabas.ini); Install with the file and total bars, time left,
+  Esc cancels (what is done stays); the result; a restart of the menu when `boot.kg` was updated.
+  An option "check at start: off / daily" with "N updates" in the footer of the core list.
+- Steps: (1) the TLS check (bench, ask); (2) `index.json` in karabas-go; (3) `UPDATE` in the
+  firmware + modules; (4) the screen read only (check + list); (5) download + install; (6) 921600,
+  the `boot.kg` fallback.
 
 ## Open items
 
