@@ -286,7 +286,7 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   rsync has `--delete` and runs without the sync on a push). nginx serves it as `/dl/` on port 80
   without the redirect (as `/api/zx/`, the hardware clients) and on 443. Range requests (nginx
   static) let a broken download go on from where it stopped.
-- The list: `http://karabas.uk/dl/cores/index.txt`, tab separated, format 2 (karabas-go-promo #18,
+- The list: `http://dl.karabas.uk/dl/cores/index.txt` (the CDN; karabas.uk the same path), tab separated, format 2 (karabas-go-promo #18,
   found on the bench 2026-12-04): a `core` line per core section of a file (file, id, build, board
   mask, size, sha256, name): the boards of one `.kg` may have different builds (30 of 70; `alf.kg`
   Go / Mini 26111345, Mini G 26111301), the menu takes the line with its board bit. `firmware`
@@ -300,8 +300,20 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   menu starts probes 115200, then 921600, and sets it back (a menu stopped in the middle; the
   ESP reset of the boot core start covers Go / Mini, the firmware's of every core load Mini G).
   `AT+CIPRECVDATA=1024`: a reply fits the 2048 rx fifo without CTS. 115200 is ~10 KB/s: a core
-  of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s if the RPC WRITEs keep up
-  (to be measured).
+  of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s if the RPC WRITEs keep up.
+- The speed (bench Mini G 2026-12-04): 5-7 KB/s at 921600 as at 115200, RPC WRITE 1 % of the time:
+  the server of karabas.uk is in Phoenix, US (~250 ms from Europe), and one ESP8266 connection has a
+  window of ~2 KB. The CDN (user, the same day): `dl.karabas.uk` through Cloudflare (Free; only that
+  name proxied: karabas.uk itself, its gopher on port 70, ssh stay direct), ~20 ms; Configuration
+  Rule SSL Flexible (to the server on port 80), Always Use HTTPS off; Cache Rules: URI Path ends
+  with `.kg` cached a month, the query string in the key; `index.txt` bypassed. nginx: `dl.karabas.uk`
+  in the server_name of port 80. The menu asks `<file>.kg?v=<first 8 of its sha256>`: a new build is
+  a new URL, no purge after a sync. The index from karabas.uk directly when the CDN fails, the
+  downloads then too. 69 KB/s on the bench (gigatron.kg 2.1 MB, ~30 s; RPC WRITE 9 %). The install
+  screen shows the line speed, the share of RPC WRITE and of the waits, the empty asks.
+- The ticks (user, as kgff of xdemax): all cores on; a core turned off is not kept up to date
+  (karabas.ini `[update_ignore]` `<file> = 1`, saved on Install and on leaving the page). Install
+  takes the cores on that are new (not on the card) or newer on the server, `boot.kg` too (last).
 - The file on the card is the whole `.kg` as in the repo (user), all boards.
 - The write: a narrow firmware RPC service 05 `UPDATE` (docs/RPC.md; not FS with write): `BEGIN` (file, size) ->
   `/update/<file>.tmp`, `WRITE` blocks, the CPU checks the sha256 of the stream, `COMMIT` moves
@@ -312,7 +324,7 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
 - The MCU firmware: shown only (installed / latest, "update with kgff or BOOTSEL").
 - UI: Setup > Updates: Check (to the Wi-Fi page when not connected), rows "name, installed ->
   available, size, state" (new / newer on the card / not for this board / up to date), select,
-  All / New, ignore (`[update]` of karabas.ini); Install with the file and total bars, time left,
+  All / None, the ticks kept in `[update_ignore]` of karabas.ini; Install with the file and total bars, time left,
   Esc cancels (what is done stays); the result; a restart of the menu when `boot.kg` was updated.
   An option "check at start: off / daily" with "N updates" in the footer of the core list.
 - Steps: (1) the TLS check (done 2026-12-04: no TLS on the ESP); (2) the mirror in karabas-go-promo + nginx `/dl/` (karabas-go-promo #17, #18); (3) `UPDATE` in the

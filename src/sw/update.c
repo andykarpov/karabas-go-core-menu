@@ -6,6 +6,9 @@
 // The installed builds: RPC CORES SCAN / ITEM (all the cores of this board on the card, boot.kg and
 // the hidden ones too). A download goes to the firmware in blocks of 508 (RPC UPDATE WRITE) as it
 // comes; a broken connection goes on from the byte it stopped at (Range), up to 3 times a file.
+// The ticks are those of kgff (xdemax): all cores on, a core turned off is not kept up to date (its
+// file name in karabas.ini [update_ignore] = 1, saved on Install and on leaving the page); the
+// install takes the cores on that are not on the card or older there.
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -24,6 +27,7 @@ enum { P_NONE, P_INDEX, P_FILE };
 #define INDEX_MAX 65536           // format 2: ~12 KB for 70 cores (2026-12-04)
 #define BLOCK 508
 #define TRIES 3
+#define IGNORE "update_ignore"     // the karabas.ini section of the cores not kept up to date
 
 static us_t us;
 static uint8_t phase;
@@ -36,6 +40,7 @@ static sha256_t sha;
 static int tries, write_failed;
 static char backup[32];               // backup_YYYY-MM-DD_HH-MM-SS of this run
 static uint32_t t_speed, speed_from;
+static const char *host;              // UPD_HOST, or UPD_HOST_DIRECT after the CDN failed the index
 
 const us_t *us_state(void) { return &us; }
 
@@ -131,22 +136,74 @@ static void compare(void) {
     e->state = !e->have[0] ? UE_NEW : avail > have ? UE_UPDATE : avail == have ? UE_SAME : UE_OLDER;
   }
   qsort(us.e, us.n, sizeof(us.e[0]), by_name);
-  us_select(1);
   us.row = 0;
 }
 
-void us_select(int which) {
-  for (int k = 0; k < us.n; k++)
-    us.e[k].sel = which && (us.e[k].state == UE_NEW || us.e[k].state == UE_UPDATE) &&
-                  strcasecmp(us.e[k].file, "boot.kg") != 0;   // the menu itself only when asked
+// [update_ignore] of karabas.ini: GET of the file names, as many as a request takes
+static void ignore_load(void) {
+  for (int k = 0; k < us.n; k++) { us.e[k].ignored = 0; us.e[k].sel = 1; }
+  for (int from = 0; from < us.n; ) {
+    char req[RPC_MAX], *p = req;
+    uint8_t buf[RPC_MAX];
+    uint16_t n;
+    int to = from;
+    *p++ = '0'; *p++ = 0;
+    for (; to < us.n && to - from < 40; to++) {
+      int len = sizeof(IGNORE) + strlen(us.e[to].file) + 1;
+      if ((p - req) + len > RPC_MAX) break;
+      memcpy(p, IGNORE, sizeof(IGNORE)); p += sizeof(IGNORE);
+      strcpy(p, us.e[to].file); p += strlen(us.e[to].file) + 1;
+    }
+    if (rpc_call(RPC_CFG, 0, req, (uint16_t) (p - req), buf, sizeof(buf), &n, 3000) != RPC_OK) return;
+    const uint8_t *q = buf, *end = buf + n;
+    for (int k = from; k < to && q < end; k++) {
+      int found = *q++;
+      char v[8];
+      copy_str(v, sizeof(v), &q, end);
+      us.e[k].ignored = found && (v[0] == '1' || !strcasecmp(v, "yes") || !strcasecmp(v, "true"));
+      us.e[k].sel = !us.e[k].ignored;
+    }
+    from = to;
+  }
 }
 
+// the ticks changed since: SET of [update_ignore] <file> = 1 / 0
+static void ignore_save(void) {
+  int k = 0, any = 0;
+  while (k < us.n) {
+    char req[RPC_MAX], *p = req;
+    uint8_t buf[8];
+    uint16_t n;
+    int items = 0;
+    *p++ = '0'; *p++ = 0;
+    for (; k < us.n && items < 40; k++) {
+      upd_entry_t *e = &us.e[k];
+      if ((!e->sel) == e->ignored) continue;
+      int len = sizeof(IGNORE) + strlen(e->file) + 1 + 2;
+      if ((p - req) + len > RPC_MAX) break;
+      memcpy(p, IGNORE, sizeof(IGNORE)); p += sizeof(IGNORE);
+      strcpy(p, e->file); p += strlen(e->file) + 1;
+      *p++ = e->sel ? '0' : '1'; *p++ = 0;
+      items++;
+    }
+    if (!items) break;
+    if (rpc_call(RPC_CFG, 1, req, (uint16_t) (p - req), buf, sizeof(buf), &n, 3000) != RPC_OK) return;
+    for (int j = 0; j < k; j++) us.e[j].ignored = !us.e[j].sel;
+    any = 1;
+  }
+  if (any) { uint8_t buf[8]; uint16_t n; rpc_call(RPC_CFG, 2, "0", 2, buf, sizeof(buf), &n, 3000); }
+}
+
+void us_select(int which) { for (int k = 0; k < us.n; k++) us.e[k].sel = which != 0; }
+
 void us_toggle(int i) { if (i >= 0 && i < us.n) us.e[i].sel ^= 1; }
+
+int us_wanted(const upd_entry_t *e) { return e->sel && (e->state == UE_NEW || e->state == UE_UPDATE); }
 
 int us_selected(uint32_t *bytes) {
   int n = 0;
   uint32_t b = 0;
-  for (int k = 0; k < us.n; k++) if (us.e[k].sel) { n++; b += us.e[k].size; }
+  for (int k = 0; k < us.n; k++) if (us_wanted(&us.e[k])) { n++; b += us.e[k].size; }
   if (bytes) *bytes = b;
   return n;
 }
@@ -165,8 +222,9 @@ void us_check(void) {
   }
   index_n = 0; index_cut = 0;
   phase = P_INDEX;
+  host = UPD_HOST;
   esp_own(1);
-  http_get(UPD_HOST, UPD_PATH "index.txt", 0, index_sink);
+  http_get(host, UPD_PATH "index.txt", 0, index_sink);
 }
 
 // ---- the install ----
@@ -182,7 +240,9 @@ static int flush_block(void) {
   uint8_t req[4 + BLOCK];
   req[0] = (uint8_t) written; req[1] = (uint8_t) (written >> 8); req[2] = (uint8_t) (written >> 16); req[3] = (uint8_t) (written >> 24);
   memcpy(req + 4, block, block_n);
+  uint32_t t = R_MS;
   int st = rpc_update(U_WRITE, req, (uint16_t) (4 + block_n));
+  us.write_ms += R_MS - t;
   if (st != RPC_OK) return 0;
   written += block_n;
   block_n = 0;
@@ -205,9 +265,10 @@ static void file_sink(const uint8_t *d, uint32_t n) {
 }
 
 static void file_get(void) {
-  char path[64];
-  snprintf(path, sizeof(path), UPD_PATH "%s", us.e[us.cur].file);
-  http_get(UPD_HOST, path, received, file_sink);
+  // ?v=: a new build is a new URL for the cache of the CDN (the file name stays the same)
+  char path[80];
+  snprintf(path, sizeof(path), UPD_PATH "%s?v=%.8s", us.e[us.cur].file, us.e[us.cur].sha);
+  http_get(host, path, received, file_sink);
 }
 
 static void entry_error(const char *why) {
@@ -217,7 +278,7 @@ static void entry_error(const char *why) {
 
 // the next chosen entry (boot.kg is last: the list is sorted so), or the end
 static void next_file(void) {
-  for (us.cur++; us.cur < us.n && !us.e[us.cur].sel; us.cur++) {}
+  for (us.cur++; us.cur < us.n && !us_wanted(&us.e[us.cur]); us.cur++) {}
   if (us.cur >= us.n) { phase = P_NONE; us.screen = US_DONE; esp_fast(0); return; }
   upd_entry_t *e = &us.e[us.cur];
   uint8_t req[4 + 33];
@@ -254,7 +315,6 @@ static void file_end(void) {
     us.ok++;
     strcpy(e->have, e->build);
     e->state = UE_SAME;
-    e->sel = 0;
     if (!strcasecmp(e->file, "boot.kg")) us.boot_done = 1;
   }
   next_file();
@@ -263,6 +323,7 @@ static void file_end(void) {
 void us_install(void) {
   uint8_t t[8];
   uint16_t n;
+  ignore_save();
   if (!us_selected(&us.total_size)) return;
   if (!us.fw_service) { fail("Update the firmware of the board first"); return; }
   if (rpc_call(RPC_SYS, 1, 0, 0, t, sizeof(t), &n, 500) == RPC_OK && n >= 8)
@@ -274,12 +335,15 @@ void us_install(void) {
   us.last_error[0] = 0;
   us.total_done = 0;
   us.speed = 0;
+  us.write_ms = 0;
+  http_stats_clear();
   us.t0 = t_speed = R_MS;
   speed_from = 0;
   us.cur = -1;
   phase = P_FILE;
   esp_own(1);
-  if (!esp_fast(1)) dbg_puts("update: the ESP stays at 115200\n");   // ~8x slower, still works
+  us.fast = esp_fast(1);
+  if (!us.fast) dbg_puts("update: the ESP stays at 115200\n");   // ~8x slower, still works
   next_file();
 }
 
@@ -300,6 +364,7 @@ void us_cancel(void) {
 
 void us_leave(void) {
   us_cancel();
+  if (us.screen == US_LIST) ignore_save();
   if (us.screen != US_LIST) us.screen = US_IDLE;
 }
 
@@ -307,7 +372,17 @@ int us_tick(void) {
   if (phase == P_NONE) return 0;
   int st = http_poll();
   if (phase == P_INDEX) {
-    if (st == HTTP_ERROR) { fail(http_error()); return 1; }
+    if (st == HTTP_ERROR) {
+      if (strcmp(host, UPD_HOST_DIRECT) != 0) {   // the CDN: the server itself then
+        dbg_puts("update: the CDN failed, the server directly\n");
+        host = UPD_HOST_DIRECT;
+        index_n = 0; index_cut = 0;
+        http_get(host, UPD_PATH "index.txt", 0, index_sink);
+        return 0;
+      }
+      fail(http_error());
+      return 1;
+    }
     if (st != HTTP_DONE) return 0;
     phase = P_NONE;
     if (index_cut) { fail("The list is too long: update the menu"); return 1; }
@@ -319,6 +394,7 @@ int us_tick(void) {
     parse_index(board);
     installed();
     compare();
+    ignore_load();
     us.screen = US_LIST;
     return 1;
   }
