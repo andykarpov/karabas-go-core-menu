@@ -323,7 +323,7 @@ wire [3:0] port_out_wr, port_in_full;
 
 // the ESP: its byte is held until the ack; taken when port 1 has room, or by the menu CPU while it
 // has the uart (esp_own: Setup > Wi-Fi, NTP sync; the MCU gets nothing meanwhile)
-wire esp_own, cpu_esp_ack, cpu_esp_wr;
+wire esp_own, esp_fast, cpu_esp_ack, cpu_esp_wr;
 wire [7:0] cpu_esp_data;
 wire esp_in_wr = esp_uart_rx_wr && !port_in_full[1] && !esp_own;
 assign esp_uart_rx_ack = esp_own ? cpu_esp_ack : esp_in_wr;
@@ -343,7 +343,7 @@ kg_mcu2 #(
     .CAPS(16'h0210), .SW_N(2), .CS_FILTER(3), // CAPS bit 9 MIDI IN, bit 4 the core drives LD_READY (the menu program is loaded into the SRAM)
     .ENABLE_OSD(1), .ENABLE_PORTS(4'b0110), .PORT_IN_AW(6),
     .ENABLE_FT(1), .ENABLE_SD2(1),
-    .ENABLE_RPC(1), .RPC_SERVICES(16'h000F)    // SYS, CFG, CORES, HID (karabas-go-firmware docs/link_v2.md 5.9)
+    .ENABLE_RPC(1), .RPC_SERVICES(16'h002F)    // SYS, CFG, CORES, HID, UPDATE (karabas-go-firmware docs/link_v2.md 5.9)
 ) mcu(
     .CLK(clk_cpu), .N_RESET(~reset_cpu),
     .MCU_SCK(mcu_sck), .MCU_MOSI(MCU_MOSI), .MCU_MISO(MCU_MISO), .MCU_SS(MCU_CS_N), .MCU_INT(mcu_int),
@@ -383,7 +383,8 @@ kg_midi_tx #(.CLK_HZ(75000000)) midi_thru(
 );
 
 //--------- ESP8266 UART -------
-esp8266 #(.CLKS_PER_BIT(651)) esp8266(    // 75 MHz / 115200
+esp8266 #(.CLKS_PER_BIT(651), .CLKS_FAST(81)) esp8266(    // 75 MHz / 115200; / 921600 (+0.5 %) while the CPU has it fast
+    .FAST               (esp_own && esp_fast),
     .CLK                (clk_cpu),
     .RESET              (reset_cpu),
 
@@ -421,7 +422,7 @@ menu_soc soc (
     .snd_out(snd_out), .snd_t(snd_t),
     .midi_data(cpu_midi_data), .midi_wr(cpu_midi_wr), .midi_full(cpu_midi_full),
     .esp_rx_data(esp_uart_rx_data), .esp_rx_valid(esp_uart_rx_wr && esp_own), .esp_rx_ack(cpu_esp_ack),
-    .esp_tx_data(cpu_esp_data), .esp_tx_wr(cpu_esp_wr), .esp_own(esp_own),
+    .esp_tx_data(cpu_esp_data), .esp_tx_wr(cpu_esp_wr), .esp_own(esp_own), .esp_fast(esp_fast),
     .rpc_a(rpc_a), .rpc_we(rpc_we), .rpc_wd(rpc_wd), .rpc_rd(rpc_rd),
     .dbg_uart(), .dbg_uart_wr(), .cpu_run(),
     .MA(MA), .MD_I(MD), .MD_O(sram_do), .MD_OE_N(sram_oe_n), .MWR_N(MWR_N), .MRD_N(MRD_N)

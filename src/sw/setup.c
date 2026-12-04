@@ -16,7 +16,7 @@
 #include "mmio.h"
 #include "rpc.h"
 
-enum { T_SYSTEM, T_AUTOLOAD, T_DISPLAY, T_SOUND, T_THEME, T_PAGES, T_CLOCK = T_PAGES, T_WIFI, T_PAD, T_SAVE, T_CANCEL, T_COUNT };
+enum { T_SYSTEM, T_AUTOLOAD, T_DISPLAY, T_SOUND, T_THEME, T_PAGES, T_CLOCK = T_PAGES, T_WIFI, T_PAD, T_UPDATE, T_SAVE, T_CANCEL, T_COUNT };
 enum { F_TABS, F_PAGE, F_COLOR, F_DIALOG, F_CUSTOM };
 enum { HIT_TAB = 100, HIT_ROW = 200, HIT_TOGGLE = 300, HIT_LESS = 400, HIT_MORE = 500,
        HIT_CHAN = 600, HIT_SLIDER = 700, HIT_DLG_LEFT = 800, HIT_DLG_RIGHT, HIT_PANEL = 900 };
@@ -32,7 +32,7 @@ static const page_t pages[T_PAGES] = {
   PAGE("System", page_system), PAGE("Autoload", page_autoload), PAGE("Display", page_display),
   PAGE("Sound", page_sound), PAGE("Theme", page_theme),
 };
-static const char *const tab_names[T_COUNT] = { "System", "Autoload", "Display", "Sound", "Theme", "Clock", "Wi-Fi", "Gamepad", "Save", "Cancel" };
+static const char *const tab_names[T_COUNT] = { "System", "Autoload", "Display", "Sound", "Theme", "Clock", "Wi-Fi", "Gamepad", "Updates", "Save", "Cancel" };
 
 #define TOP 88
 #define TAB_X 16
@@ -60,7 +60,7 @@ static const char *error;
 static int hover = HIT_NONE;     // under the pointer at the last picture
 
 static const cpage_t *custom_page(void);
-extern const cpage_t page_wifi, page_pad;   // wifi_page.c, pad_page.c
+extern const cpage_t page_wifi, page_pad, page_update;   // wifi_page.c, pad_page.c, update_page.c
 
 static const page_t *cur_page(void) {
   static const page_t mx = { "System > Matrix effects", settings_mx_ids, 8 };   // settings_mx_len
@@ -758,8 +758,10 @@ static const char *clock_keys(void) { return "Up/Down: select   Enter: next / se
 static const cpage_t page_clock = { clock_open, clock_close, 0, 0, clock_draw, clock_key, clock_tick, clock_click, clock_hint, clock_keys };
 
 static const cpage_t *custom_page(void) {
-  return tab == T_CLOCK ? &page_clock : tab == T_WIFI ? &page_wifi : tab == T_PAD ? &page_pad : 0;
+  return tab == T_CLOCK ? &page_clock : tab == T_WIFI ? &page_wifi : tab == T_PAD ? &page_pad : tab == T_UPDATE ? &page_update : 0;
 }
+
+void setup_draw_now(void) { draw(); }
 
 void setup_tick(void) {
   static uint32_t t_clock = 0, t_mode = 0;

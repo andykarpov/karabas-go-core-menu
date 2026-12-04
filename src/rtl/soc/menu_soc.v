@@ -38,7 +38,9 @@
            its fifo is full
      a4 W  ESP: a byte to the ESP8266 (the 256 byte fifo of esp8266.vhd: at most that much before an
            answer); R bit 8 a byte of the ESP is there, bits 7..0 the byte (reading takes it)
-     a8 W/R  ESP_OWN: bit 0 the CPU has the uart of the ESP (else it goes to the MCU, PORT 1)
+     a8 W/R  ESP_OWN: bit 0 the CPU has the uart of the ESP (else it goes to the MCU, PORT 1); bit 1
+             921600 baud (with bit 0 only; the ESP switched before by AT+UART_CUR, back to 115200 before
+             bit 0 is cleared: the MCU and the other cores talk to it at 115200)
      400..bfc W  PAL: bank (a - 400) / 1024 (the palette of frame buffer 0 / 1), entry ((a - 400) / 4) % 256 = 0xARRGGBB: alpha 0..15 in bits 31..28 over the
                  background (0 transparent, 15 opaque)
      2000..3ffc  RPC: byte (a - 2000) / 4 of the mailbox of kg_l2_rpc (kg_mcu2 RPC_*), in the low byte
@@ -112,6 +114,7 @@ module menu_soc #(
 	output reg [7:0] esp_tx_data = 8'd0,
 	output reg esp_tx_wr = 1'b0,
 	output reg esp_own = 1'b0,
+	output reg esp_fast = 1'b0,
 
 	// RPC (kg_mcu2 RPC_*)
 	output reg [10:0] rpc_a = 11'd0,
@@ -381,7 +384,7 @@ always @(posedge clk) begin
 				8'h00: begin dbg_uart <= d_dat_o[7:0]; dbg_uart_wr <= 1'b1; end
 				8'ha0: begin midi_data <= d_dat_o[7:0]; midi_wr <= 1'b1; end
 				8'ha4: begin esp_tx_data <= d_dat_o[7:0]; esp_tx_wr <= 1'b1; end
-				8'ha8: esp_own <= d_dat_o[0];
+				8'ha8: begin esp_own <= d_dat_o[0]; esp_fast <= d_dat_o[1]; end
 				8'h04: fb_sel <= d_dat_o[0];
 				8'h10: show <= d_dat_o[0];
 				8'h18: grad_top <= d_dat_o[23:0];
@@ -421,7 +424,7 @@ always @(posedge clk) begin
 				8'h9c: io_dat <= { 23'd0, snd_playing[1], 8'd0 };
 				8'ha0: io_dat <= { 31'd0, midi_full };
 				8'ha4: begin io_dat <= { 23'd0, esp_rx_valid, esp_rx_data }; esp_rx_ack <= esp_rx_valid; end
-				8'ha8: io_dat <= { 31'd0, esp_own };
+				8'ha8: io_dat <= { 30'd0, esp_fast, esp_own };
 				default: io_dat <= 32'd0;
 			endcase
 		end

@@ -286,12 +286,22 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   rsync has `--delete` and runs without the sync on a push). nginx serves it as `/dl/` on port 80
   without the redirect (as `/api/zx/`, the hardware clients) and on 443. Range requests (nginx
   static) let a broken download go on from where it stopped.
-- The list: `http://karabas.uk/dl/cores/index.txt`, one line per file (file, id, build, board
-  mask, size, sha256, name), easy to parse in C; the latest firmware per board on a line of its
-  own. Not signed (user); the sha256 checks the download.
-- The ESP uart at 921600 (user): a baud setting in `esp8266.vhd` (fifo 2048 + CTS are there),
-  `AT+UART_CUR` while the CPU has the uart, back to 115200 for the MCU. 115200 is ~10 KB/s: a core
-  of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s.
+- The list: `http://karabas.uk/dl/cores/index.txt`, tab separated, format 2 (karabas-go-promo #18,
+  found on the bench 2026-12-04): a `core` line per core section of a file (file, id, build, board
+  mask, size, sha256, name): the boards of one `.kg` may have different builds (30 of 70; `alf.kg`
+  Go / Mini 26111345, Mini G 26111301), the menu takes the line with its board bit. `firmware`
+  (tag, date) on a line of its own. ~12 KB for 70 cores (the menu buffer: 64 KB, a cut list is an
+  error). Not signed (user); the sha256 checks the download.
+- The ESP uart at 921600 (user): MMIO ESP_OWN bit 1 picks the divisor of `esp8266.vhd` (651 / 81
+  of 75 MHz, `CLKS_FAST`; `src/sim/uart/run_uart_sim.sh`). Only for the downloads of an install
+  (`esp_fast`): `AT+UART_CUR=921600,8,1,0,0` at 115200, its OK, the switch, `AT` at the new baud
+  (else back to 115200 and the install goes on slow); back to 115200 at the end, on a stop or an
+  error, when Setup gives the uart back and before LAUNCH. The first take of the ESP after the
+  menu starts probes 115200, then 921600, and sets it back (a menu stopped in the middle; the
+  ESP reset of the boot core start covers Go / Mini, the firmware's of every core load Mini G).
+  `AT+CIPRECVDATA=1024`: a reply fits the 2048 rx fifo without CTS. 115200 is ~10 KB/s: a core
+  of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s if the RPC WRITEs keep up
+  (to be measured).
 - The file on the card is the whole `.kg` as in the repo (user), all boards.
 - The write: a narrow firmware RPC service 05 `UPDATE` (docs/RPC.md; not FS with write): `BEGIN` (file, size) ->
   `/update/<file>.tmp`, `WRITE` blocks, the CPU checks the sha256 of the stream, `COMMIT` moves
@@ -305,9 +315,11 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   All / New, ignore (`[update]` of karabas.ini); Install with the file and total bars, time left,
   Esc cancels (what is done stays); the result; a restart of the menu when `boot.kg` was updated.
   An option "check at start: off / daily" with "N updates" in the footer of the core list.
-- Steps: (1) the TLS check (done 2026-12-04: no TLS on the ESP); (2) the mirror in karabas-go-promo + nginx `/dl/` (karabas-go-promo #17); (3) `UPDATE` in the
-  firmware + modules; (4) the screen read only (check + list); (5) download + install; (6) 921600,
-  the `boot.kg` fallback.
+- Steps: (1) the TLS check (done 2026-12-04: no TLS on the ESP); (2) the mirror in karabas-go-promo + nginx `/dl/` (karabas-go-promo #17, #18); (3) `UPDATE` in the
+  firmware (#178, #179, v26120416); (4) the screen read only (check + list); (5) download + install
+  (#34: bench Mini G 2026-12-04, `alf.kg` at 115200); (6) 921600 + `RPC_SERVICES` bit 5 (#34, the
+  ISE build); (7) the `boot.kg` fallback in the firmware (before `boot.kg` is installed from the
+  menu: it is never chosen by default).
 
 ## Open items
 

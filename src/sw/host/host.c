@@ -18,6 +18,9 @@
 #include "../setup.h"
 #include "../intro.h"
 #include "../show.h"
+#include "../update.h"
+#include "fake_mirror.h"
+#include "../esp.h"
 
 uint8_t host_fb[2][0x80000];
 static uint32_t regs[0x1000];
@@ -42,10 +45,12 @@ static int esp_cmd_n = 0;
 static void esp_say(const char *s) { while (*s && esp_out_n < (int) sizeof(esp_out)) esp_out[esp_out_n++] = *s++; }
 static int esp_joined = 1;
 void host_esp_tx(uint8_t c) {
+  if (fake_mirror_sending()) { fake_mirror_tx(c); return; }   // the TCP part: fake_mirror.c
   if (c == '\n') {
     esp_cmd[esp_cmd_n] = 0;
     if (esp_cmd_n && esp_cmd[esp_cmd_n - 1] == '\r') esp_cmd[--esp_cmd_n] = 0;
     esp_cmd_n = 0;
+    if (fake_mirror_at(esp_cmd)) return;
     const char *c = esp_cmd;
     if (!strcmp(c, "AT+GMR")) esp_say("AT version:1.7.6.0(Jan 24 2022 08:56:02)\r\nSDK version:3.0.6\r\n");
     else if (!strcmp(c, "AT+UART_DEF?")) esp_say("+UART_DEF:115200,8,1,0,2\r\n");
@@ -59,7 +64,7 @@ void host_esp_tx(uint8_t c) {
   }
   if (esp_cmd_n < (int) sizeof(esp_cmd) - 1) esp_cmd[esp_cmd_n++] = (char) c;
 }
-int host_esp_rx(void) { return esp_out_at < esp_out_n ? (uint8_t) esp_out[esp_out_at++] : -1; }
+int host_esp_rx(void) { return esp_out_at < esp_out_n ? (uint8_t) esp_out[esp_out_at++] : fake_mirror_rx(); }
 
 // the setup loop for a while (the AT steps answer as the main loop runs them)
 static void run_ms(int ms) { uint32_t end = now_ms + ms; while (now_ms < end) setup_tick(); }
@@ -102,7 +107,7 @@ int rpc_call(uint8_t svc, uint8_t fn, const void *in_, uint16_t in_len, void *ou
   uint8_t *out = out_;
   (void) out_max; (void) timeout_ms;
   *out_len = 0;
-  if (svc == RPC_SYS && fn == 0) { memcpy(out, "DEVBUILD", 8); out[8] = getenv("HOST_BOARD") ? (uint8_t) atoi(getenv("HOST_BOARD")) : 3; out[9] = 1; out[10] = 15; out[11] = 0; *out_len = 12; return RPC_OK; }
+  if (svc == RPC_SYS && fn == 0) { memcpy(out, "DEVBUILD", 8); out[8] = getenv("HOST_BOARD") ? (uint8_t) atoi(getenv("HOST_BOARD")) : 3; out[9] = 1; out[10] = 0x2F; out[11] = 0; *out_len = 12; return RPC_OK; }
   if (svc == RPC_SYS && fn == 1) {
     uint8_t t[8] = { 2026 & 255, 2026 >> 8, 11, 21, 12, 59, (uint8_t) (now_ms / 1000 % 60), 6 };
     memcpy(out, t, 8); *out_len = 8; return RPC_OK;
@@ -128,7 +133,7 @@ int rpc_call(uint8_t svc, uint8_t fn, const void *in_, uint16_t in_len, void *ou
   if (svc == RPC_CORES && fn == 0) { out[0] = NCORES; out[1] = 0; *out_len = 2; return RPC_OK; }
   if (svc == RPC_CORES && fn == 1) {
     int i = in[0], n = 0;
-    const char *f[5] = { core_list[i][0], core_list[i][1], "26112100", core_list[i][2], "1" };
+    const char *f[5] = { core_list[i][0], core_list[i][1], "26110100", core_list[i][2], "1" };
     for (int k = 0; k < 5; k++) { strcpy((char *) out + n, f[k]); n += strlen(f[k]) + 1; }
     *out_len = n; return RPC_OK;
   }
@@ -153,6 +158,20 @@ int rpc_call(uint8_t svc, uint8_t fn, const void *in_, uint16_t in_len, void *ou
     *out_len = 12 + 4 + 1;
     out[16] = 0;
     return RPC_OK;
+  }
+  // UPDATE (5): BEGIN size + file, WRITE offset + data -> written, COMMIT backup, ABORT
+  if (svc == 5) {
+    static uint32_t size, written;
+    static char file[40];
+    if (fn == 0) { size = in[0] | in[1] << 8 | in[2] << 16 | (uint32_t) in[3] << 24; written = 0; snprintf(file, sizeof(file), "%s", (const char *) in + 4); return RPC_OK; }
+    if (fn == 1) {
+      uint32_t ofs = in[0] | in[1] << 8 | in[2] << 16 | (uint32_t) in[3] << 24;
+      if (ofs > written || ofs + in_len - 4 > size) return RPC_ARGS;
+      if (ofs + in_len - 4 > written) written = ofs + in_len - 4;
+      memcpy(out, &written, 4); *out_len = 4; return RPC_OK;
+    }
+    if (fn == 2) { printf("UPDATE: %s %lu bytes, backup %s\n", file, (unsigned long) written, (const char *) in); return written == size ? RPC_OK : RPC_ARGS; }
+    if (fn == 3) return RPC_OK;
   }
   if (svc == RPC_CORES && fn == 3) { out[0] = 0; out[1] = 0; *out_len = 2; return RPC_OK; }
   return RPC_UNKNOWN;
@@ -340,8 +359,9 @@ int main(int argc, char **argv) {
   keys("xxde");                                  dump("08_page_clock");
   keys("xd");                                    dump("09_tabs_wifi");
   keys("d");                                     dump("10_tabs_gamepad");
+  keys("d");                                     dump("11a_tabs_updates");
   keys("d");                                     dump("11_tabs_save");
-  keys("uuuuuuuuedddddde");                       dump("12_matrix_effects");
+  keys("uuuuuuuuuedddddde");                      dump("12_matrix_effects");
   keys("r");                                     dump("13_matrix_changed");
   keys("xxx");                                   dump("14_dialog");
   keys("le");                                    dump("15_back_dropped");
@@ -364,8 +384,39 @@ int main(int argc, char **argv) {
   keys("x" "r" "e");          regs[0x38 / 4] = 2 | 64 | (32 << 16);  run_ms(600);  dump("28_pad_test");
   regs[0x38 / 4] = 0;
   keys("x" "x");
+  // Updates (HOST_MIRROR: a directory with index.txt of the mirror and some of its .kg): the check,
+  // the list, an install of the files that are in the directory, the end
+  if (getenv("HOST_MIRROR")) {
+    fake_mirror_dir = getenv("HOST_MIRROR");
+    fake_mirror_clock = &now_ms;
+    keys("d");                                   dump("29_updates_idle");
+    keys("e");                                   dump("30_updates_check");
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    setup_draw_now();                            dump("31_updates_list");
+    keys("dddddd");                              dump("32_updates_row");
+    // choose the cores whose files are here
+    us_select(0);
+    for (int k = 0; k < us_state()->n; k++) {
+      uint32_t n; uint8_t *f = fake_mirror_read(us_state()->e[k].file, &n);
+      if (f && strcmp(us_state()->e[k].file, "boot.kg") != 0) us_toggle(k);
+      free(f);
+    }
+    keys("uuuuuuu");                             dump("33_updates_chosen");
+    keys("e");
+    for (int i = 0; i < 20000000 && us_state()->screen == US_INSTALL && us_state()->total_done < us_state()->total_size / 3; i++) setup_tick();
+    if (fake_mirror_baud() != 921600 || !esp_is_fast()) printf("BAD: the install runs at %d\n", fake_mirror_baud());
+    setup_draw_now();                            dump("34_updates_install");
+    for (int i = 0; i < 50000000 && us_state()->screen == US_INSTALL; i++) setup_tick();
+    setup_draw_now();                            dump("35_updates_done");
+    if (fake_mirror_baud() != 115200 || esp_is_fast()) printf("BAD: the ESP not back at 115200 after the install\n");
+    fake_mirror_dir = "/nonexistent";
+    keys("e");
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    setup_draw_now();                            dump("36_updates_error");
+    keys("x" "u");
+  }
   // Save: the changed values in one SET, then SAVE
   keys("xxx");                                   // back to the list (the hover runs left the page open)
-  keys("serx" "dddddddd" "e");                   dump("18_saved");
+  keys("serx" "ddddddddd" "e");                   dump("18_saved");
   return 0;
 }
