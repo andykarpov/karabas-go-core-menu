@@ -8,12 +8,13 @@
 #include "http.h"
 #include "mmio.h"
 
-enum { HIT_CHECK = 10, HIT_INSTALL, HIT_OK, HIT_RESTART, HIT_STOP, HIT_ROW = 100 };
+enum { HIT_CHECK = 10, HIT_INSTALL, HIT_OK, HIT_RESTART, HIT_STOP, HIT_PAGE_UP, HIT_PAGE_DOWN, HIT_ROW = 100 };
 
 #define STEP 28
 #define ROW_H 30
 #define BAR_H 20
 #define BOX 16
+#define SB_W 6                   // the scrollbar of the list: its width, the gap to the rows
 #define NEWER_COLOR 0xe0c040     // the card has a newer build than the server
 
 static int px, pw, py, ph, pfocused;
@@ -82,17 +83,34 @@ static void list(void) {
   if (r < top) top = r;
   if (r >= top + rows) top = r - rows + 1;
   if (top > s->n - rows) top = s->n > rows ? s->n - rows : 0;
+  int sb = s->n > rows;          // a scrollbar when the list does not fit
+  int rw_x = px + pw - (sb ? 16 + SB_W + 8 : 16);
+  if (sb) {
+    // the track, the thumb (its length the share shown, at least a row); a click on the track
+    // above / below the thumb pages
+    int tx = px + pw - 8 - SB_W, th = rows * ROW_H - 2;
+    int len = th * rows / s->n, pos;
+    if (len < ROW_H) len = ROW_H;
+    pos = (th - len) * top / (s->n - rows);
+    gfx_round_rect(tx + SB_W / 2 - 1, y0, 2, th, 1, gfx_ramp_alpha(look.copyright));   // a thin line under the thumb
+    gfx_round_rect(tx, y0 + pos, SB_W, len, SB_W / 2, gfx_ramp_alpha(look.active));
+    if (pfocused) {
+      if (pos > 0) hit_add(tx - 4, y0, SB_W + 8, pos, HIT_PAGE + HIT_PAGE_UP);
+      if (pos + len < th) hit_add(tx - 4, y0 + pos + len, SB_W + 8, th - pos - len, HIT_PAGE + HIT_PAGE_DOWN);
+    }
+  }
   for (int i = 0; i < rows && top + i < s->n; i++) {
     const upd_entry_t *e = &s->e[top + i];
     int y = y0 + i * ROW_H, cy = y + (ROW_H - 2) / 2;
-    int hovered = pfocused && hit_add(px, y, pw, ROW_H - 2, HIT_PAGE + HIT_ROW + top + i);
-    int32_t surf = pfocused ? row_back(px, y, pw, ROW_H - 2, top + i == s->row, hovered) : GFX_ALPHA;
+    int row_w = sb ? pw - SB_W - 12 : pw;
+    int hovered = pfocused && hit_add(px, y, row_w, ROW_H - 2, HIT_PAGE + HIT_ROW + top + i);
+    int32_t surf = pfocused ? row_back(px, y, row_w, ROW_H - 2, top + i == s->row, hovered) : GFX_ALPHA;
     uint32_t c = state_color(e);
     box(px + 20, cy, e->sel, look.text, surf);
     const char *right = e->state == UE_NEW ? "new" : e->build;
     int rw = gfx_text_width(&f27, "26120400");
-    gfx_text_right(&f27, px + pw - 16, cy, right, gfx_ramp(c, surf));
-    gfx_text_left(&f27, px + 48, cy, fit(&f27, e->name, pw - 48 - rw - 32), gfx_ramp(e->state == UE_SAME ? look.copyright : look.text, surf));
+    gfx_text_right(&f27, rw_x, cy, right, gfx_ramp(c, surf));
+    gfx_text_left(&f27, px + 48, cy, fit(&f27, e->name, rw_x - px - 48 - rw - 16), gfx_ramp(e->state == UE_SAME ? look.copyright : look.text, surf));
   }
 }
 
@@ -210,6 +228,8 @@ static void click(int id) {
     case HIT_CHECK: us_check(); break;
     case HIT_INSTALL: us_install(); break;
     case HIT_STOP: us_cancel(); break;
+    case HIT_PAGE_UP: list_key(K_PGUP, 0); break;
+    case HIT_PAGE_DOWN: list_key(K_PGDN, 0); break;
     case HIT_OK: us_check(); break;
     case HIT_RESTART: rpc_launch("boot.kg"); break;
   }

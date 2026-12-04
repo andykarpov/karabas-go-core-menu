@@ -314,6 +314,10 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
 - The ticks (user, as kgff of xdemax): all cores on; a core turned off is not kept up to date
   (karabas.ini `[update_ignore]` `<file> = 1`, saved on Install and on leaving the page). Install
   takes the cores on that are new (not on the card) or newer on the server, `boot.kg` too (last).
+- The groups of new cores (user, option A, 2026-12-04): `"group"` of each core in `cores.json` of
+  karabas-go, the 9th field of the index (format 3, karabas-go-promo); a core installed new gets
+  `[groups] <id> = <group>` in karabas.ini unless it has a line already. The core list is read
+  again when Setup is left after an install. The list of Updates has a scrollbar.
 - The file on the card is the whole `.kg` as in the repo (user), all boards.
 - The write: a narrow firmware RPC service 05 `UPDATE` (docs/RPC.md; not FS with write): `BEGIN` (file, size) ->
   `/update/<file>.tmp`, `WRITE` blocks, the CPU checks the sha256 of the stream, `COMMIT` moves
@@ -334,6 +338,8 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   menu: it is never chosen by default).
 
 ## Open items
+
+- The mouse pointer goes away while Setup is moved through by the keys (user, 2026-12-04): to fix.
 
 - ESP8266 reset at the start of the boot core on Go / Mini (user, 2026-11-29): the boot core itself pulses
   `ESP_RESET_N` (FPGA K6, held Z in the Go / Mini tops before) low for ~50 ms after its start; no firmware change.

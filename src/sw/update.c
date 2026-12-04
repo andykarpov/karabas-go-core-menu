@@ -1,7 +1,7 @@
 // The core updates (update.h).
 //
-// The index (karabas-go-promo tools/sync.py MIRROR_FORMAT 1): tab separated lines,
-//   core <file> <id> <build> <board mask, hex> <size> <sha256> <name>
+// The index (karabas-go-promo tools/sync.py MIRROR_FORMAT 3): tab separated lines,
+//   core <file> <id> <build> <board mask, hex> <size> <sha256> <name> <group>
 //   firmware <tag> <date>
 // The installed builds: RPC CORES SCAN / ITEM (all the cores of this board on the card, boot.kg and
 // the hidden ones too). A download goes to the firmware in blocks of 508 (RPC UPDATE WRITE) as it
@@ -40,6 +40,7 @@ static sha256_t sha;
 static int tries, write_failed;
 static char backup[32];               // backup_YYYY-MM-DD_HH-MM-SS of this run
 static uint32_t t_speed, speed_from;
+static int installed_any;             // cores written since the core list was read
 static const char *host;              // UPD_HOST, or UPD_HOST_DIRECT after the CDN failed the index
 
 const us_t *us_state(void) { return &us; }
@@ -115,14 +116,15 @@ static void parse_index(int board) {
       upd_entry_t *e = &us.e[us.n];
       memset(e, 0, sizeof(*e));
       p = field(p, e->file, sizeof(e->file));
-      p = field(p, f, sizeof(f));                // id
+      p = field(p, e->id, sizeof(e->id));
       p = field(p, e->build, sizeof(e->build));
       p = field(p, f, sizeof(f));
       uint32_t mask = strtoul(f, 0, 16);
       p = field(p, f, sizeof(f));
       e->size = strtoul(f, 0, 10);
       p = field(p, e->sha, sizeof(e->sha));
-      field(p, e->name, sizeof(e->name));
+      p = field(p, e->name, sizeof(e->name));
+      field(p, e->group, sizeof(e->group));      // format 3; empty in format 2
       if ((mask >> board) & 1 && e->size && strlen(e->sha) == 64) us.n++;
     }
     line = next;
@@ -299,6 +301,22 @@ static void next_file(void) {
   file_get();
 }
 
+// a core new on the card into the group of the index: [groups] <id> = <group> of karabas.ini, only
+// when there is no line of it (one the user moved stays)
+static void file_group(const upd_entry_t *e) {
+  char req[96], *p = req;
+  uint8_t buf[64];
+  uint16_t n;
+  if (!e->group[0] || !e->id[0]) return;
+  *p++ = '0'; *p++ = 0;
+  p = stpcpy(p, "groups") + 1; p = stpcpy(p, e->id) + 1;
+  if (rpc_call(RPC_CFG, 0, req, (uint16_t) (p - req), buf, sizeof(buf), &n, 2000) != RPC_OK || n < 1 || buf[0]) return;
+  p = stpcpy(p, e->group) + 1;
+  rpc_call(RPC_CFG, 1, req, (uint16_t) (p - req), buf, sizeof(buf), &n, 2000);
+}
+
+int us_take_installed(void) { int r = installed_any; installed_any = 0; return r; }
+
 static void file_end(void) {
   uint8_t d[32];
   char hex[65];
@@ -313,6 +331,8 @@ static void file_end(void) {
     entry_error("cannot write it");
   } else {
     us.ok++;
+    installed_any = 1;
+    if (e->state == UE_NEW) file_group(e);
     strcpy(e->have, e->build);
     e->state = UE_SAME;
     if (!strcasecmp(e->file, "boot.kg")) us.boot_done = 1;
