@@ -92,7 +92,27 @@ file: 0 `karabas.ini` (the boot core only), 1 the core's own `/config/<id>.ini`.
 
 Events of HID: `code 1` a device plugged / unplugged (so the mapper list updates).
 
-### 04 FS (Ф5, generic, sandboxed)
+### 04 UNICARD
+
+The Unicard ports of the sharpmz core (firmware `docs/link_v2.md` 5.9).
+
+### 05 UPDATE (Ф7, the boot core only)
+
+The writes of the core updates (docs/PLAN.md Ф7) to SD1: one file at a time, the whole `.kg` of
+the mirror. The CPU downloads it, checks its sha256 (the index of the mirror) on the stream and
+only then commits; the firmware never leaves a half file under the name of a core.
+
+| F | Name | In | Out | Notes |
+|---|---|---|---|---|
+| 00 | `BEGIN` | size (4), file name | | A `.kg` name of the card root (no `/`, at most 32 bytes). Creates `/update` if needed and opens `/update/<file>.tmp` anew. A file still open from an earlier `BEGIN` is closed and its `.tmp` deleted. Free space (the FatFs count) under size + 1 MB: `ST_IO` (4) |
+| 01 | `WRITE` | offset (4), data (1..508) | written so far (4) | offset at most the bytes written so far (a block sent again after a lost response is written again: `f_lseek` back); past them `ST_ARGS` |
+| 02 | `COMMIT` | backup folder | | The file must have the size of `BEGIN`. The old `/<file>` (if any) moves into `/<backup folder>/` (created; `backup_yyyy-MM-dd_HH-mm-ss`, one per install run, named by the CPU from the RTC: the layout of kgff), its `backup.json` is written again (kgff: `schema` 1, `created`, `firmware` (the running build), `firmwareFile` "", `board`, `modelIndex` = board - 1, `cores`: the `.kg` in the folder), then the `.tmp` becomes `/<file>`. A failed step puts the old file back |
+| 03 | `ABORT` | | | Closes and deletes the `.tmp` |
+
+Every function: `ST_BUSY` (6) in the USB drive mode, `ST_DENIED` (5) for a core that is not the
+menu. The free space before the run: SYS `SD_INFO`. The new core list: CORES `SCAN` again.
+
+### FS (Ф5, generic, sandboxed; its service number is given then: 04 is UNICARD now)
 
 The files of SD1 (the card of the MCU). SD2 and CF are wired to the FPGA: a core reaches them
 itself (the menu: FatFs on its CPU), not over RPC.
