@@ -22,6 +22,9 @@ enum { S_IDLE, S_MODE, S_CLOSE0, S_START, S_PROMPT, S_SENT, S_RECV, S_CLOSE, S_D
 #define START_MS 25000           // a connect takes ~8 s (the DNS of the module)
 #define STALL_MS 20000           // no data for this long: the download stops
 #define RETRY_MS 20              // asked again after an ERROR of CIPRECVDATA (no data yet), or at once on +IPD
+#ifndef HTTP_PORT
+#define HTTP_PORT 80             // a test build may give another (update.h)
+#endif
 
 static uint8_t step = S_IDLE;
 static const char *err;
@@ -149,7 +152,7 @@ void http_get(const char *host, const char *path, uint32_t from, http_sink to) {
   req_len = snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s\r\n", path, host);
   if (from) req_len += snprintf(req + req_len, sizeof(req) - req_len, "Range: bytes=%lu-\r\n", (unsigned long) from);
   req_len += snprintf(req + req_len, sizeof(req) - req_len, "Connection: close\r\n\r\n");
-  snprintf(start_cmd, sizeof(start_cmd), "AT+CIPSTART=\"TCP\",\"%s\",80", host);
+  snprintf(start_cmd, sizeof(start_cmd), "AT+CIPSTART=\"TCP\",\"%s\",%d", host, HTTP_PORT);
   sink = to;
   err = 0;
   hdr_n = 0; in_body = 0; status = 0; length = 0; got = 0; has_length = 0;

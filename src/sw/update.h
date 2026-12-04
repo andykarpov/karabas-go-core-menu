@@ -6,8 +6,11 @@
 #include "ui.h"
 
 #define UPD_MAX 128
+// a test build may give its own (-DUPD_HOST='"192.168.1.10"' -DUPD_HOST_DIRECT=... -DHTTP_PORT=8080)
+#ifndef UPD_HOST
 #define UPD_HOST "dl.karabas.uk"         // through the Cloudflare CDN (~20 ms instead of ~250 to the server in the US)
 #define UPD_HOST_DIRECT "karabas.uk"     // the server itself: when the CDN does not answer
+#endif
 #define UPD_PATH "/dl/cores/"
 
 // a core of the index: its state against the card
@@ -19,6 +22,7 @@ typedef struct {
   uint8_t state;
   uint8_t sel;                   // kept up to date (kgff): installed when new or newer; off = in [update_ignore]
   uint8_t ignored;               // as karabas.ini [update_ignore] has it
+  uint8_t fw;                    // the firmware image of the board (.kgfw), last in the list
 } upd_entry_t;
 
 enum { US_IDLE, US_CHECK, US_LIST, US_INSTALL, US_DONE, US_ERROR };
@@ -30,6 +34,9 @@ typedef struct {
   int row;                       // the cursor of the list (-1: the Install button)
   char fw_have[9], fw_new[16];   // the firmware build of the board, the latest release (tag)
   int fw_service;                // the firmware has RPC UPDATE
+  int fw_slots;                  // ... and the slots of the bootloader: it installs a firmware (SYS INFO flags)
+  int fw_manual;                 // the index has a firmware of the board, this one has no slots (BOOTSEL once)
+  int fw_done;                   // a firmware staged: the board starts again
   // installing
   int cur;                       // the entry being installed
   uint32_t file_done, total_done, total_size, t0, speed;   // speed: bytes / s

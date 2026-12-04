@@ -108,7 +108,7 @@ int rpc_call(uint8_t svc, uint8_t fn, const void *in_, uint16_t in_len, void *ou
   uint8_t *out = out_;
   (void) out_max; (void) timeout_ms;
   *out_len = 0;
-  if (svc == RPC_SYS && fn == 0) { memcpy(out, "DEVBUILD", 8); out[8] = getenv("HOST_BOARD") ? (uint8_t) atoi(getenv("HOST_BOARD")) : 3; out[9] = 1; out[10] = 0x2F; out[11] = 0; *out_len = 12; return RPC_OK; }
+  if (svc == RPC_SYS && fn == 0) { memcpy(out, "DEVBUILD", 8); out[8] = getenv("HOST_BOARD") ? (uint8_t) atoi(getenv("HOST_BOARD")) : 3; out[9] = 1; out[10] = 0x2F; out[11] = 0; out[12] = 0; out[13] = getenv("HOST_NO_SLOTS") ? 0 : 1; *out_len = 14; return RPC_OK; }
   if (svc == RPC_SYS && fn == 1) {
     uint8_t t[8] = { 2026 & 255, 2026 >> 8, 11, 21, 12, 59, (uint8_t) (now_ms / 1000 % 60), 6 };
     memcpy(out, t, 8); *out_len = 8; return RPC_OK;
@@ -160,11 +160,17 @@ int rpc_call(uint8_t svc, uint8_t fn, const void *in_, uint16_t in_len, void *ou
     out[16] = 0;
     return RPC_OK;
   }
-  // UPDATE (5): BEGIN size + file, WRITE offset + data -> written, COMMIT backup, ABORT
+  // UPDATE (5): BEGIN size + file, WRITE offset + data -> written, COMMIT backup, ABORT, FW_BEGIN
+  // size, FW_APPLY
   if (svc == 5) {
     static uint32_t size, written;
     static char file[40];
-    if (fn == 0) { size = in[0] | in[1] << 8 | in[2] << 16 | (uint32_t) in[3] << 24; written = 0; snprintf(file, sizeof(file), "%s", (const char *) in + 4); return RPC_OK; }
+    if (fn == 0 || fn == 4) {
+      size = in[0] | in[1] << 8 | in[2] << 16 | (uint32_t) in[3] << 24; written = 0;
+      snprintf(file, sizeof(file), "%s", fn == 4 ? "(firmware)" : (const char *) in + 4);
+      return RPC_OK;
+    }
+    if (fn == 5) { printf("UPDATE: firmware %lu bytes applied\n", (unsigned long) written); return written == size && !strcmp(file, "(firmware)") ? RPC_OK : RPC_ARGS; }
     if (fn == 1) {
       uint32_t ofs = in[0] | in[1] << 8 | in[2] << 16 | (uint32_t) in[3] << 24;
       if (ofs > written || ofs + in_len - 4 > size) return RPC_ARGS;
@@ -395,6 +401,9 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
     setup_draw_now();                            dump("31_updates_list");
     keys("dddddd");                              dump("32_updates_row");
+    ((us_t *) us_state())->row = us_state()->n - 1;   // the end of the list: the firmware
+    setup_draw_now();                            dump("32b_updates_firmware");
+    ((us_t *) us_state())->row = 6;
     // choose the cores whose files are here
     us_select(0);
     for (int k = 0; k < us_state()->n; k++) {

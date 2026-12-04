@@ -173,7 +173,8 @@ static void draw(int x, int y, int w, int h, int focused) {
         message(ly += STEP, b, ERROR_COLOR);
       }
       if (s->last_error[0]) message(ly += STEP, s->last_error, s->failed ? ERROR_COLOR : look.text);
-      if (s->ok) message(ly += STEP, "The old files are in backup_* on the card", look.copyright);
+      if (s->fw_done) message(ly += STEP, "New firmware: the board starts again", OK_COLOR);
+      else if (s->ok) message(ly += STEP, "The old files are in backup_* on the card", look.copyright);
       page_button(bx, y + STEP * 5, 140, "OK", sel_btn == 0 || !s->boot_done, focused, HIT_OK);
       if (s->boot_done) page_button(bx + 156, y + STEP * 5, 220, "Restart the menu", sel_btn == 1, focused, HIT_RESTART);
       break;
@@ -241,13 +242,15 @@ static const char *hint(void) {
   switch (s->screen) {
     case US_LIST: {
       if (s->row < 0 || s->row >= s->n) {
-        snprintf(b, sizeof(b), "Firmware %s, latest %s", s->fw_have, s->fw_new[0] ? s->fw_new : "?");
+        if (s->fw_manual) snprintf(b, sizeof(b), "Firmware %s: update it once by kgff or BOOTSEL", s->fw_have);
+        else snprintf(b, sizeof(b), "Firmware %s, latest %s", s->fw_have, s->fw_new[0] ? s->fw_new : "?");
         return b;
       }
       const upd_entry_t *e = &s->e[s->row];
       char m[16];
       mb(m, sizeof(m), e->size);
       if (!e->sel) snprintf(b, sizeof(b), "Not kept up to date (off)");
+      else if (e->fw) snprintf(b, sizeof(b), "Board %s, server %s, %s", e->have, e->build, m);
       else if (e->state == UE_NEW) snprintf(b, sizeof(b), "Not on the card, server %s, %s", e->build, m);
       else snprintf(b, sizeof(b), "Card %s, server %s, %s", e->have, e->build, m);
       return b;
