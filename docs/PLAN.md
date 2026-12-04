@@ -293,7 +293,7 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   `AT+UART_CUR` while the CPU has the uart, back to 115200 for the MCU. 115200 is ~10 KB/s: a core
   of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s.
 - The file on the card is the whole `.kg` as in the repo (user), all boards.
-- The write: a narrow firmware RPC service `UPDATE` (not FS with write): `BEGIN` (file, size) ->
+- The write: a narrow firmware RPC service 05 `UPDATE` (docs/RPC.md; not FS with write): `BEGIN` (file, size) ->
   `/update/<file>.tmp`, `WRITE` blocks, the CPU checks the sha256 of the stream, `COMMIT` moves
   the old file into `backup_<yyyy-MM-dd_HH-mm-ss>/` with `backup.json` (the layout of kgff, so its
   Shift+BACKUP works) and renames the `.tmp`. A broken download leaves only the `.tmp`.
@@ -305,7 +305,7 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   All / New, ignore (`[update]` of karabas.ini); Install with the file and total bars, time left,
   Esc cancels (what is done stays); the result; a restart of the menu when `boot.kg` was updated.
   An option "check at start: off / daily" with "N updates" in the footer of the core list.
-- Steps: (1) the TLS check (done 2026-12-04: no TLS on the ESP); (2) the mirror in karabas-go-promo + nginx `/dl/`; (3) `UPDATE` in the
+- Steps: (1) the TLS check (done 2026-12-04: no TLS on the ESP); (2) the mirror in karabas-go-promo + nginx `/dl/` (karabas-go-promo #17); (3) `UPDATE` in the
   firmware + modules; (4) the screen read only (check + list); (5) download + install; (6) 921600,
   the `boot.kg` fallback.
 
