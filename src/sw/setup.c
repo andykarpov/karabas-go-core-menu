@@ -6,6 +6,7 @@
 // arrow changes it; the sliders of a colour follow a drag; the right button is Esc.
 #include "setup.h"
 #include "setup_ui.h"
+#include "update.h"
 #include "esp.h"
 #include "ntp.h"
 #include "settings.h"
@@ -323,6 +324,7 @@ static void leave(void) {
   esp_own(0);                    // the ESP back to the MCU
   if (preview_mode >= 0) settings_preview(-1);
   preview_mode = -1;
+  if (us_take_installed()) browser_reload();   // the cores of Setup > Updates in the list
   browser_open();
 }
 

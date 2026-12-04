@@ -13,7 +13,8 @@
 // a core of the index: its state against the card
 enum { UE_NEW, UE_UPDATE, UE_SAME, UE_OLDER };   // not on the card, newer, the same, the card has a newer one
 typedef struct {
-  char file[33], name[33], build[9], have[9], sha[65];
+  char file[33], id[33], name[33], build[9], have[9], sha[65];
+  char group[24];                // the group of the core list (index format 3, karabas-go cores.json)
   uint32_t size;
   uint8_t state;
   uint8_t sel;                   // kept up to date (kgff): installed when new or newer; off = in [update_ignore]
@@ -50,3 +51,4 @@ int us_selected(uint32_t *bytes);   // to install: kept and new or newer
 int us_wanted(const upd_entry_t *e);
 int us_tick(void);               // 1: draw again
 void us_leave(void);             // Setup left: the ESP free, the ticks saved
+int us_take_installed(void);     // 1 once after cores were installed: the core list read again
