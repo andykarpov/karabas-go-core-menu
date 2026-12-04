@@ -147,7 +147,10 @@ static void draw(int x, int y, int w, int h, int focused) {
       snprintf(b, sizeof(b), "%s of %s", m1, m2);
       message(y + STEP * 2 + 16, b, look.text);
       bar(bx, y + STEP * 3 + 4, bw, s->total_done, s->total_size);
-      if (s->speed) {
+      if (s->fw_writing) {
+        message(y + STEP * 4 + 16, "Writing the firmware into the flash, about 10 s", OK_COLOR);
+        message(y + STEP * 5 + 16, "Do not power off the board", ERROR_COLOR);
+      } else if (s->speed) {
         uint32_t left = (s->total_size - s->total_done) / s->speed;
         snprintf(b, sizeof(b), "%lu KB/s, %lu:%02lu left", (unsigned long) (s->speed / 1024), (unsigned long) (left / 60), (unsigned long) (left % 60));
         message(y + STEP * 4 + 16, b, look.copyright);
@@ -158,10 +161,10 @@ static void draw(int x, int y, int w, int h, int focused) {
         snprintf(b, sizeof(b), "%s, write %lu%%, wait %lu%%, %lu of %lu empty", s->fast ? "921600" : "115200",
                  (unsigned long) ((uint64_t) s->write_ms * 100 / el), (unsigned long) ((uint64_t) http_stats.wait_ms * 100 / el),
                  (unsigned long) http_stats.empty, (unsigned long) http_stats.asks);
-        if (!s->failed) message(y + STEP * 5 + 16, b, look.copyright);
+        if (!s->failed && !s->fw_writing) message(y + STEP * 5 + 16, b, look.copyright);
       }
       if (s->failed) message(y + STEP * 5 + 16, s->last_error, ERROR_COLOR);
-      page_button(bx, y + STEP * 6 + 8, 140, "Stop", 1, focused, HIT_STOP);
+      if (!s->fw_writing) page_button(bx, y + STEP * 6 + 8, 140, "Stop", 1, focused, HIT_STOP);
       break;
     }
     case US_DONE: {
@@ -173,7 +176,10 @@ static void draw(int x, int y, int w, int h, int focused) {
         message(ly += STEP, b, ERROR_COLOR);
       }
       if (s->last_error[0]) message(ly += STEP, s->last_error, s->failed ? ERROR_COLOR : look.text);
-      if (s->fw_done) message(ly += STEP, "New firmware: the board starts again", OK_COLOR);
+      if (s->fw_done) {
+        message(ly += STEP, "New firmware: the board starts again in about 20 s", OK_COLOR);
+        message(ly += STEP, "Do not power off the board until the menu is back", ERROR_COLOR);
+      }
       else if (s->ok) message(ly += STEP, "The old files are in backup_* on the card", look.copyright);
       page_button(bx, y + STEP * 5, 140, "OK", sel_btn == 0 || !s->boot_done, focused, HIT_OK);
       if (s->boot_done) page_button(bx + 156, y + STEP * 5, 220, "Restart the menu", sel_btn == 1, focused, HIT_RESTART);
@@ -257,7 +263,7 @@ static const char *hint(void) {
     }
     case US_INSTALL: return "Do not power off the board";
     case US_CHECK: return "Please wait";
-    case US_DONE: return s->boot_done ? "The new menu starts on Restart" : "";
+    case US_DONE: return s->fw_done ? "Do not power off the board" : s->boot_done ? "The new menu starts on Restart" : "";
     default: return "";
   }
 }
@@ -265,7 +271,8 @@ static const char *hint(void) {
 static const char *keys(void) {
   switch (us_state()->screen) {
     case US_LIST: return "Enter: on / off   I: install   A: all   N: none   Esc: back";
-    case US_INSTALL: case US_CHECK: return "Esc: stop";
+    case US_INSTALL: return us_state()->fw_writing ? "" : "Esc: stop";
+    case US_CHECK: return "Esc: stop";
     case US_DONE: return "Enter: OK";
     default: return "Enter: check   Esc: back";
   }

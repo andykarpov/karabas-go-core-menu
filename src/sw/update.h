@@ -37,6 +37,7 @@ typedef struct {
   int fw_slots;                  // ... and the slots of the bootloader: it installs a firmware (SYS INFO flags)
   int fw_manual;                 // the index has a firmware of the board, this one has no slots (BOOTSEL once)
   int fw_done;                   // a firmware staged: the board starts again
+  int fw_writing;                // the firmware downloaded, written into the flash next (FW_APPLY, ~10 s): drawn first
   // installing
   int cur;                       // the entry being installed
   uint32_t file_done, total_done, total_size, t0, speed;   // speed: bytes / s

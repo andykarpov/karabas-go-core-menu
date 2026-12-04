@@ -418,6 +418,15 @@ int main(int argc, char **argv) {
     setup_draw_now();                            dump("34_updates_install");
     for (int i = 0; i < 50000000 && us_state()->screen == US_INSTALL; i++) setup_tick();
     setup_draw_now();                            dump("35_updates_done");
+    { // the firmware row: written into the flash, then the board starts again (the state set here)
+      us_t *u = (us_t *) us_state();
+      us_t keep = *u;
+      u->screen = US_INSTALL; u->cur = u->n - 1; u->fw_writing = 1; u->failed = 0;
+      setup_draw_now();                          dump("34b_updates_fw_writing");
+      u->screen = US_DONE; u->fw_writing = 0; u->fw_done = 1; u->ok = 1; u->last_error[0] = 0;
+      setup_draw_now();                          dump("35b_updates_fw_done");
+      *u = keep;
+    }
     if (fake_mirror_baud() != 115200 || esp_is_fast()) printf("BAD: the ESP not back at 115200 after the install\n");
     fake_mirror_dir = "/nonexistent";
     keys("e");

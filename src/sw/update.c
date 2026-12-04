@@ -359,17 +359,8 @@ static void file_end(void) {
     rpc_update(U_ABORT, 0, 0);
     entry_error("the download is damaged");
   } else if (e->fw) {
-    int st = flush_block() ? rpc_update_ms(U_FW_APPLY, 0, 0, FW_APPLY_MS) : RPC_IO;
-    if (st != RPC_OK) {
-      rpc_update(U_ABORT, 0, 0);
-      entry_error(st == RPC_ARGS ? "not for this board" : "cannot write it");
-    } else {
-      us.ok++;
-      us.fw_done = 1;
-      us.boot_done = 0;          // no Restart of the menu: the whole board starts again
-      strcpy(e->have, e->build);
-      e->state = UE_SAME;
-    }
+    us.fw_writing = 1;           // the screen says so first, FW_APPLY on the next tick (fw_apply)
+    return;
   } else if (!flush_block() || rpc_update(U_COMMIT, backup, (uint16_t) (strlen(backup) + 1)) != RPC_OK) {
     rpc_update(U_ABORT, 0, 0);
     entry_error("cannot write it");
@@ -380,6 +371,25 @@ static void file_end(void) {
     strcpy(e->have, e->build);
     e->state = UE_SAME;
     if (!strcasecmp(e->file, "boot.kg")) us.boot_done = 1;
+  }
+  next_file();
+}
+
+// the firmware written into slot B by the firmware itself (~10 s, the RPC waits); the board
+// starts again after the response, the bootloader copies it (~10 s more, the screen stays)
+static void fw_apply(void) {
+  upd_entry_t *e = &us.e[us.cur];
+  int st = flush_block() ? rpc_update_ms(U_FW_APPLY, 0, 0, FW_APPLY_MS) : RPC_IO;
+  us.fw_writing = 0;
+  if (st != RPC_OK) {
+    rpc_update(U_ABORT, 0, 0);
+    entry_error(st == RPC_ARGS ? "not for this board" : "cannot write it");
+  } else {
+    us.ok++;
+    us.fw_done = 1;
+    us.boot_done = 0;            // no Restart of the menu: the whole board starts again
+    strcpy(e->have, e->build);
+    e->state = UE_SAME;
   }
   next_file();
 }
@@ -395,7 +405,7 @@ void us_install(void) {
              t[2] % 100, t[3] % 100, t[4] % 100, t[5] % 100, t[6] % 100);
   else strcpy(backup, "backup_2000-01-01_00-00-00");
   us.screen = US_INSTALL;
-  us.ok = us.failed = us.boot_done = us.fw_done = 0;
+  us.ok = us.failed = us.boot_done = us.fw_done = us.fw_writing = 0;
   us.last_error[0] = 0;
   us.total_done = 0;
   us.speed = 0;
@@ -434,6 +444,7 @@ void us_leave(void) {
 
 int us_tick(void) {
   if (phase == P_NONE) return 0;
+  if (us.fw_writing) { fw_apply(); return 1; }
   int st = http_poll();
   if (phase == P_INDEX) {
     if (st == HTTP_ERROR) {
