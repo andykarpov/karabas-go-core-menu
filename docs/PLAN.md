@@ -54,7 +54,7 @@ master before it.
 | Ф4 | The boot UI removed from the firmware; Go and Mini builds; **release of the minimal version** | sims, the three boards, one PR per repo |
 | Ф5 | Later iterations: two-panel file manager (copy / move / delete between the cards, see below), RPC FS (generic, sandboxed) + the guide for other cores | UI approval, hw |
 | Ф6 | Core groups (see below): one level of groups in the core list, the defaults of the menu, `[groups]` of karabas.ini, a core moved to another group; later the `group` key of `core.json` (kgo2), Recent / Favorites | UI approval, hw |
-| Ф7 | Core updates over the internet (see below): `cores/index.json` in karabas-go, the firmware service `UPDATE`, Setup > Updates, the ESP uart at 921600 | the TLS check on the bench, UI approval, hw |
+| Ф7 | Core updates over the internet (see below): the HTTP mirror `/dl/` of karabas.uk (karabas-go-promo), the firmware service `UPDATE`, Setup > Updates, the ESP uart at 921600 | the mirror up, UI approval, hw |
 
 ## Ф4: what leaves the firmware (user, 2026-11-21: the FT812 menu is not needed any more)
 
@@ -276,18 +276,19 @@ and the MIDI as a video (fluidsynth: not the sound of the SAM2695).
 Check, download and install the `.kg` of `andykarpov/karabas-go` `cores/` from the boot core, as
 kgff (xdemax/kgff, the desktop flasher) does from a PC.
 
-- The list: `cores/index.json`, written by `sync_cores.py` of the Sync cores workflow of karabas-go
-  with each sync: per file the name, id, build, board mask, size, sha256 (~6 KB, one request). Not
-  signed (user). kgff can read it instead of its 64 KB Range header reads.
-- The transport: first `AT+CIPSTART="SSL","raw.githubusercontent.com",443` on the ESP8266 (a check
-  on the bench decides). If its TLS fails: TLS on the menu CPU (BearSSL, the ESP as plain TCP,
-  `AT+CIPRECVMODE=1`, the root certificates in `menu.bin`, the time from NTP). The last resort: an
-  HTTP mirror on karabas.uk (user).
-- The bench check (Mini G, 2026-12-04): the ESP8266 has AT 1.7.6.0 (NonOS SDK 3.0.6). TCP works
-  (example.com:80 and karabas.uk:80 answer, karabas.uk with a 301 to https); `"SSL"` fails on
-  every host tried with `AT+CIPSSLSIZE=4096`: example.com, www.google.com, github.com,
-  api.github.com, raw.githubusercontent.com, karabas.uk (`CLOSED` after ~8 s, no `CONNECT`).
-  The TLS of the ESP is out: TLS on the CPU or the mirror. A connect takes ~8 s (TCP too).
+- The transport: plain HTTP from the mirror on karabas.uk (user, 2026-12-04, after the bench
+  check below). The ESP8266 TLS does not work; TLS on the menu CPU (BearSSL) stays possible later
+  behind the same download code.
+- The mirror: karabas-go-promo (the static site of karabas.uk). Its `tools/sync.py` reads every
+  `cores/*.kg` of karabas-go in full already (the headers for the site, every 6 h in the Site
+  workflow); it also writes the files and the index into a directory outside git, and the
+  workflow rsyncs it to the server (a target of its own, not the site's `public/`: the site
+  rsync has `--delete` and runs without the sync on a push). nginx serves it as `/dl/` on port 80
+  without the redirect (as `/api/zx/`, the hardware clients) and on 443. Range requests (nginx
+  static) let a broken download go on from where it stopped.
+- The list: `http://karabas.uk/dl/cores/index.txt`, one line per file (file, id, build, board
+  mask, size, sha256, name), easy to parse in C; the latest firmware per board on a line of its
+  own. Not signed (user); the sha256 checks the download.
 - The ESP uart at 921600 (user): a baud setting in `esp8266.vhd` (fifo 2048 + CTS are there),
   `AT+UART_CUR` while the CPU has the uart, back to 115200 for the MCU. 115200 is ~10 KB/s: a core
   of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s.
@@ -304,7 +305,7 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   All / New, ignore (`[update]` of karabas.ini); Install with the file and total bars, time left,
   Esc cancels (what is done stays); the result; a restart of the menu when `boot.kg` was updated.
   An option "check at start: off / daily" with "N updates" in the footer of the core list.
-- Steps: (1) the TLS check (bench, ask); (2) `index.json` in karabas-go; (3) `UPDATE` in the
+- Steps: (1) the TLS check (done 2026-12-04: no TLS on the ESP); (2) the mirror in karabas-go-promo + nginx `/dl/`; (3) `UPDATE` in the
   firmware + modules; (4) the screen read only (check + list); (5) download + install; (6) 921600,
   the `boot.kg` fallback.
 
