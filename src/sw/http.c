@@ -18,7 +18,7 @@
 
 enum { S_IDLE, S_MODE, S_CLOSE0, S_START, S_PROMPT, S_SENT, S_RECV, S_CLOSE, S_DONE, S_ERROR };
 
-#define RECV_MAX 2048            // the most AT+CIPRECVDATA gives at once
+#define RECV_MAX 1024            // asked of AT+CIPRECVDATA at once: a reply fits the 2048 rx fifo of esp8266.vhd
 #define START_MS 25000           // a connect takes ~8 s (the DNS of the module)
 #define STALL_MS 20000           // no data for this long: the download stops
 #define RETRY_MS 100             // asked again after an ERROR of CIPRECVDATA (no data yet)
@@ -44,6 +44,10 @@ static uint8_t in_body;
 static int status;
 static uint32_t length, got, wait_until;
 static uint8_t has_length;
+
+#define STR_(x) #x
+#define STR(x) STR_(x)
+static const char recv_cmd[] = "AT+CIPRECVDATA=" STR(RECV_MAX);
 
 static void fail(const char *why) {
   err = why;
@@ -174,18 +178,18 @@ int http_poll(void) {
       else if (got_error || dt > 3000) fail("Cannot send the request");
       break;
     case S_SENT:
-      if (send_ok) { step = S_RECV; stall = R_MS; wait_until = 0; send_cmd("AT+CIPRECVDATA=2048"); }
+      if (send_ok) { step = S_RECV; stall = R_MS; wait_until = 0; send_cmd(recv_cmd); }
       else if (got_error || dt > 10000) fail("Cannot send the request");
       break;
     case S_RECV:
       if (in_body && has_length && got >= length) { step = S_CLOSE; send_cmd("AT+CIPCLOSE"); break; }
       if (data_left) break;
-      if (got_ok) send_cmd("AT+CIPRECVDATA=2048");
+      if (got_ok) send_cmd(recv_cmd);
       else if (got_error) {
         if (closed) { fail("The server closed the connection"); break; }
         got_error = 0;
         wait_until = R_MS + RETRY_MS;
-      } else if (wait_until && (int32_t) (R_MS - wait_until) >= 0) { wait_until = 0; send_cmd("AT+CIPRECVDATA=2048"); }
+      } else if (wait_until && (int32_t) (R_MS - wait_until) >= 0) { wait_until = 0; send_cmd(recv_cmd); }
       if (R_MS - stall > STALL_MS) fail("No data from the server");
       break;
     case S_CLOSE:

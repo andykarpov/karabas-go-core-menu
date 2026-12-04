@@ -18,7 +18,7 @@ static int errors = 0;
 
 volatile uint32_t *host_reg(uint32_t off) {
   static uint32_t tmp;
-  if (off == 0x1c) { tmp = now_ms; return &tmp; }
+  if (off == 0x1c) { tmp = now_ms++; return &tmp; }
   return &regs[off / 4];
 }
 void dbg_puts(const char *s) { if (getenv("HTTP_LOG")) fputs(s, stdout); }

@@ -9,6 +9,7 @@
 
 const char *fake_mirror_dir;
 uint32_t *fake_mirror_clock;             // the ms counter of the host build (a connect takes 8 s)
+static int baud = 115200;       // AT+UART_CUR
 static unsigned seed = 1;
 static unsigned rnd(void) { seed = seed * 1103515245 + 12345; return (seed >> 16) & 0x7fff; }
 
@@ -75,8 +76,11 @@ static void serve(void) {
 }
 
 // an AT command of the TCP part: 1 if it is one
+int fake_mirror_baud(void) { return baud; }
+
 int fake_mirror_at(const char *c) {
-  if (!strcmp(c, "AT+CIPRECVMODE=1")) { says("\r\nOK\r\n"); return 1; }
+  if (!strcmp(c, "AT+CIPRECVMODE=1") || !strcmp(c, "AT")) { says("\r\nOK\r\n"); return 1; }
+  if (!strncmp(c, "AT+UART_CUR=", 12)) { says("\r\nOK\r\n"); baud = atoi(c + 12); return 1; }
   if (!strcmp(c, "AT+CIPCLOSE")) { says(connected ? "CLOSED\r\n\r\nOK\r\n" : "\r\nERROR\r\n"); connected = 0; return 1; }
   if (!strncmp(c, "AT+CIPSTART=\"TCP\",\"karabas.uk\",80", 34)) { if (fake_mirror_clock) *fake_mirror_clock += 8000; connected = 1; says("CONNECT\r\n\r\nOK\r\n"); return 1; }
   if (!strncmp(c, "AT+CIPSEND=", 11)) { send_left = atoi(c + 11); req_n = 0; says("\r\nOK\r\n> "); return 1; }

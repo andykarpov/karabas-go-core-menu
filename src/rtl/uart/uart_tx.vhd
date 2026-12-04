@@ -17,10 +17,12 @@ use ieee.numeric_std.all;
  
 entity UART_TX is
   generic (
-    g_CLKS_PER_BIT : integer := 347     -- Needs to be set correctly
+    g_CLKS_PER_BIT : integer := 347;    -- Needs to be set correctly
+    g_CLKS_FAST    : integer := 347     -- the clocks of a bit while i_Fast (not more than g_CLKS_PER_BIT)
     );
   port (
     i_Clk       : in  std_logic;
+    i_Fast      : in  std_logic := '0';   -- g_CLKS_FAST: change it only while the line is idle
     i_TX_DV     : in  std_logic;
     i_TX_Byte   : in  std_logic_vector(7 downto 0);
     o_TX_Active : out std_logic;
@@ -37,11 +39,14 @@ architecture RTL of UART_TX is
   signal r_SM_Main : t_SM_Main := s_Idle;
  
   signal r_Clk_Count : integer range 0 to g_CLKS_PER_BIT-1 := 0;
+  signal w_Clks      : integer range 1 to g_CLKS_PER_BIT;
   signal r_Bit_Index : integer range 0 to 7 := 0;  -- 8 Bits Total
   signal r_TX_Data   : std_logic_vector(7 downto 0) := (others => '0');
   signal r_TX_Done   : std_logic := '0';
    
 begin
+
+  w_Clks <= g_CLKS_FAST when i_Fast = '1' else g_CLKS_PER_BIT;
  
    
   p_UART_TX : process (i_Clk)
@@ -69,8 +74,8 @@ begin
           o_TX_Active <= '1';
           o_TX_Serial <= '0';
  
-          -- Wait g_CLKS_PER_BIT-1 clock cycles for start bit to finish
-          if r_Clk_Count < g_CLKS_PER_BIT-1 then
+          -- Wait w_Clks-1 clock cycles for start bit to finish
+          if r_Clk_Count < w_Clks-1 then
             r_Clk_Count <= r_Clk_Count + 1;
             r_SM_Main   <= s_TX_Start_Bit;
           else
@@ -78,11 +83,11 @@ begin
             r_SM_Main   <= s_TX_Data_Bits;
           end if;
  
-        -- Wait g_CLKS_PER_BIT-1 clock cycles for data bits to finish
+        -- Wait w_Clks-1 clock cycles for data bits to finish
         when s_TX_Data_Bits =>
           o_TX_Serial <= r_TX_Data(r_Bit_Index);
            
-          if r_Clk_Count < g_CLKS_PER_BIT-1 then
+          if r_Clk_Count < w_Clks-1 then
             r_Clk_Count <= r_Clk_Count + 1;
             r_SM_Main   <= s_TX_Data_Bits;
           else
@@ -102,8 +107,8 @@ begin
         when s_TX_Stop_Bit =>
           o_TX_Serial <= '1';
  
-          -- Wait g_CLKS_PER_BIT-1 clock cycles for Stop bit to finish
-          if r_Clk_Count < g_CLKS_PER_BIT-1 then
+          -- Wait w_Clks-1 clock cycles for Stop bit to finish
+          if r_Clk_Count < w_Clks-1 then
             r_Clk_Count <= r_Clk_Count + 1;
             r_SM_Main   <= s_TX_Stop_Bit;
           else

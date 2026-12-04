@@ -18,11 +18,13 @@ use IEEE.numeric_std.all;
 
 entity esp8266 is
 generic(
-    CLKS_PER_BIT        : integer := 355 -- clk / 115200 (40.9 MHz)
+    CLKS_PER_BIT        : integer := 355; -- clk / 115200 (40.9 MHz)
+    CLKS_FAST           : integer := 355  -- clk / the baud while FAST (the menu: 921600 for the downloads)
 );
 port(
     CLK                 : in std_logic;
     RESET               : in std_logic;
+    FAST                : in std_logic := '0';   -- CLKS_FAST; the ESP must be switched first (AT+UART_CUR)
 
      -- mcu interface
     ESP_UART_RX_DATA    : out std_logic_vector(7 downto 0);
@@ -119,10 +121,12 @@ port map(
 
 UART_receiver: entity work.uart_rx
 generic map(
-    g_CLKS_PER_BIT => CLKS_PER_BIT
+    g_CLKS_PER_BIT => CLKS_PER_BIT,
+    g_CLKS_FAST => CLKS_FAST
 )
 port map(
     i_Clk      => CLK,
+    i_Fast     => FAST,
     i_RX_Serial => UART_RX,
     o_RX_DV    => fifo_rx_wr_req,
     o_RX_Byte  => fifo_rx_di
@@ -130,10 +134,12 @@ port map(
 
 UART_transmitter: entity work.uart_tx
 generic map(
-    g_CLKS_PER_BIT => CLKS_PER_BIT
+    g_CLKS_PER_BIT => CLKS_PER_BIT,
+    g_CLKS_FAST => CLKS_FAST
 )
 port map(
     i_Clk      => CLK,
+    i_Fast     => FAST,
     i_TX_DV    => tx_begin_req,
     i_TX_Byte  => fifo_tx_do,
     o_TX_Active => txbusy,

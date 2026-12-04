@@ -8,3 +8,4 @@ int fake_mirror_sending(void);           // the bytes go to fake_mirror_tx (the 
 void fake_mirror_tx(uint8_t c);
 int fake_mirror_rx(void);                // its answers, -1 none
 uint8_t *fake_mirror_read(const char *name, uint32_t *n);   // a file of the directory (malloc), 0 none
+int fake_mirror_baud(void);      // the baud of the last AT+UART_CUR

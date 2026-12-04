@@ -89,7 +89,7 @@ menu_soc #(.CLR_LAST(21'h00FFFF)) soc (
 	.rpc_a(rpc_a), .rpc_we(rpc_we), .rpc_wd(rpc_wd), .rpc_rd(rpc_rd),
 	.snd_out(snd_out), .snd_t(snd_t), .midi_data(midi_data), .midi_wr(midi_wr), .midi_full(1'b0),
 	.esp_rx_data(esp_rx_data), .esp_rx_valid(esp_rx_wr && esp_own), .esp_rx_ack(esp_rx_ack),
-	.esp_tx_data(esp_tx_data), .esp_tx_wr(esp_tx_wr), .esp_own(esp_own),
+	.esp_tx_data(esp_tx_data), .esp_tx_wr(esp_tx_wr), .esp_own(esp_own), .esp_fast(),
 	.dbg_uart(dbg_uart), .dbg_uart_wr(dbg_uart_wr), .cpu_run(cpu_run),
 	.MA(MA), .MD_I(MD_I), .MD_O(MD_O), .MD_OE_N(MD_OE_N), .MWR_N(MWR_N), .MRD_N(MRD_N)
 );

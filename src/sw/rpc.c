@@ -1,6 +1,7 @@
 // Calls of the menu to the firmware over link v2 RPC: the request into the mailbox, the call, then
 // the response (kg_l2_rpc map: rtl/soc/menu_soc.v, modules rtl/mcu/kg_l2_rpc.v).
 #include "rpc.h"
+#include "esp.h"
 #include "mmio.h"
 
 static uint8_t next_id = 1;
@@ -38,6 +39,7 @@ int rpc_call(uint8_t svc, uint8_t fn, const void *in, uint16_t in_len, void *out
 void rpc_launch(const char *file) {
   uint16_t n = 0;
   while (file[n]) n++;
+  esp_own(0);    // the ESP back to the MCU at 115200 (Updates may have it at 921600)
   put_req(RPC_CORES, 2, file, n + 1);
   R_LAUNCH = 1;  // the CPU stops here
   for (;;) ;

@@ -40,6 +40,7 @@ static uint32_t t_speed, speed_from;
 const us_t *us_state(void) { return &us; }
 
 static void fail(const char *why) {
+  esp_fast(0);
   us.error = why;
   us.screen = US_ERROR;
   phase = P_NONE;
@@ -217,7 +218,7 @@ static void entry_error(const char *why) {
 // the next chosen entry (boot.kg is last: the list is sorted so), or the end
 static void next_file(void) {
   for (us.cur++; us.cur < us.n && !us.e[us.cur].sel; us.cur++) {}
-  if (us.cur >= us.n) { phase = P_NONE; us.screen = US_DONE; return; }
+  if (us.cur >= us.n) { phase = P_NONE; us.screen = US_DONE; esp_fast(0); return; }
   upd_entry_t *e = &us.e[us.cur];
   uint8_t req[4 + 33];
   req[0] = (uint8_t) e->size; req[1] = (uint8_t) (e->size >> 8); req[2] = (uint8_t) (e->size >> 16); req[3] = (uint8_t) (e->size >> 24);
@@ -278,6 +279,7 @@ void us_install(void) {
   us.cur = -1;
   phase = P_FILE;
   esp_own(1);
+  if (!esp_fast(1)) dbg_puts("update: the ESP stays at 115200\n");   // ~8x slower, still works
   next_file();
 }
 
@@ -288,6 +290,7 @@ void us_cancel(void) {
     snprintf(us.last_error, sizeof(us.last_error), "Stopped");
     phase = P_NONE;
     us.screen = US_DONE;
+    esp_fast(0);
   } else if (phase == P_INDEX) {
     http_cancel();
     phase = P_NONE;

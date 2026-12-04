@@ -20,6 +20,7 @@
 #include "../show.h"
 #include "../update.h"
 #include "fake_mirror.h"
+#include "../esp.h"
 
 uint8_t host_fb[2][0x80000];
 static uint32_t regs[0x1000];
@@ -403,9 +404,11 @@ int main(int argc, char **argv) {
     keys("uuuuuuu");                             dump("33_updates_chosen");
     keys("e");
     for (int i = 0; i < 20000000 && us_state()->screen == US_INSTALL && us_state()->total_done < us_state()->total_size / 3; i++) setup_tick();
+    if (fake_mirror_baud() != 921600 || !esp_is_fast()) printf("BAD: the install runs at %d\n", fake_mirror_baud());
     setup_draw_now();                            dump("34_updates_install");
     for (int i = 0; i < 50000000 && us_state()->screen == US_INSTALL; i++) setup_tick();
     setup_draw_now();                            dump("35_updates_done");
+    if (fake_mirror_baud() != 115200 || esp_is_fast()) printf("BAD: the ESP not back at 115200 after the install\n");
     fake_mirror_dir = "/nonexistent";
     keys("e");
     for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();

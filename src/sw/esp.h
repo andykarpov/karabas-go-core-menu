@@ -5,7 +5,9 @@
 #pragma once
 #include <stdint.h>
 
-void esp_own(int on);            // the uart to the CPU (1) or back to the MCU (0)
+void esp_own(int on);            // the uart to the CPU (1) or back to the MCU (0, at 115200 again)
+int esp_fast(int on);            // 921600 (1) or 115200 (0) by AT+UART_CUR; 1 done, 0 left at 115200
+int esp_is_fast(void);
 void esp_pump(void);             // the bytes of the ESP into the ring (often: the main loop)
 
 enum { ESP_AT_IDLE, ESP_AT_BUSY, ESP_AT_OK, ESP_AT_ERROR, ESP_AT_TIMEOUT };
