@@ -49,6 +49,8 @@ static void serve(void) {
   char path[256] = "";
   unsigned long from = 0;
   sscanf(reqbuf, "GET %255s", path);
+  char *qs = strchr(path, '?');
+  if (qs) *qs = 0;                                  // ?v=<sha>: for the cache of the CDN only
   char *r = strstr(reqbuf, "Range: bytes=");
   if (r) from = strtoul(r + 13, 0, 10);
   uint32_t n = 0;
@@ -82,7 +84,8 @@ int fake_mirror_at(const char *c) {
   if (!strcmp(c, "AT+CIPRECVMODE=1") || !strcmp(c, "AT")) { says("\r\nOK\r\n"); return 1; }
   if (!strncmp(c, "AT+UART_CUR=", 12)) { says("\r\nOK\r\n"); baud = atoi(c + 12); return 1; }
   if (!strcmp(c, "AT+CIPCLOSE")) { says(connected ? "CLOSED\r\n\r\nOK\r\n" : "\r\nERROR\r\n"); connected = 0; return 1; }
-  if (!strncmp(c, "AT+CIPSTART=\"TCP\",\"karabas.uk\",80", 34)) { if (fake_mirror_clock) *fake_mirror_clock += 8000; connected = 1; says("CONNECT\r\n\r\nOK\r\n"); return 1; }
+  if (!strncmp(c, "AT+CIPSTART=\"TCP\",\"dl.karabas.uk\",80", 37) && getenv("FAKE_CDN_DOWN")) { says("\r\nERROR\r\nCLOSED\r\n"); return 1; }
+  if (!strncmp(c, "AT+CIPSTART=\"TCP\",\"karabas.uk\",80", 34) || !strncmp(c, "AT+CIPSTART=\"TCP\",\"dl.karabas.uk\",80", 37)) { if (fake_mirror_clock) *fake_mirror_clock += 8000; connected = 1; says("CONNECT\r\n\r\nOK\r\n"); return 1; }
   if (!strncmp(c, "AT+CIPSEND=", 11)) { send_left = atoi(c + 11); req_n = 0; says("\r\nOK\r\n> "); return 1; }
   if (!strncmp(c, "AT+CIPRECVDATA=", 15)) {
     uint32_t max = (uint32_t) atoi(c + 15), left = resp_n - resp_at;

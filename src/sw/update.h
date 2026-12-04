@@ -6,7 +6,8 @@
 #include "ui.h"
 
 #define UPD_MAX 128
-#define UPD_HOST "karabas.uk"
+#define UPD_HOST "dl.karabas.uk"         // through the Cloudflare CDN (~20 ms instead of ~250 to the server in the US)
+#define UPD_HOST_DIRECT "karabas.uk"     // the server itself: when the CDN does not answer
 #define UPD_PATH "/dl/cores/"
 
 // a core of the index: its state against the card

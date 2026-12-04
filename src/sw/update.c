@@ -40,6 +40,7 @@ static sha256_t sha;
 static int tries, write_failed;
 static char backup[32];               // backup_YYYY-MM-DD_HH-MM-SS of this run
 static uint32_t t_speed, speed_from;
+static const char *host;              // UPD_HOST, or UPD_HOST_DIRECT after the CDN failed the index
 
 const us_t *us_state(void) { return &us; }
 
@@ -221,8 +222,9 @@ void us_check(void) {
   }
   index_n = 0; index_cut = 0;
   phase = P_INDEX;
+  host = UPD_HOST;
   esp_own(1);
-  http_get(UPD_HOST, UPD_PATH "index.txt", 0, index_sink);
+  http_get(host, UPD_PATH "index.txt", 0, index_sink);
 }
 
 // ---- the install ----
@@ -263,9 +265,10 @@ static void file_sink(const uint8_t *d, uint32_t n) {
 }
 
 static void file_get(void) {
-  char path[64];
-  snprintf(path, sizeof(path), UPD_PATH "%s", us.e[us.cur].file);
-  http_get(UPD_HOST, path, received, file_sink);
+  // ?v=: a new build is a new URL for the cache of the CDN (the file name stays the same)
+  char path[80];
+  snprintf(path, sizeof(path), UPD_PATH "%s?v=%.8s", us.e[us.cur].file, us.e[us.cur].sha);
+  http_get(host, path, received, file_sink);
 }
 
 static void entry_error(const char *why) {
@@ -369,7 +372,17 @@ int us_tick(void) {
   if (phase == P_NONE) return 0;
   int st = http_poll();
   if (phase == P_INDEX) {
-    if (st == HTTP_ERROR) { fail(http_error()); return 1; }
+    if (st == HTTP_ERROR) {
+      if (strcmp(host, UPD_HOST_DIRECT) != 0) {   // the CDN: the server itself then
+        dbg_puts("update: the CDN failed, the server directly\n");
+        host = UPD_HOST_DIRECT;
+        index_n = 0; index_cut = 0;
+        http_get(host, UPD_PATH "index.txt", 0, index_sink);
+        return 0;
+      }
+      fail(http_error());
+      return 1;
+    }
     if (st != HTTP_DONE) return 0;
     phase = P_NONE;
     if (index_cut) { fail("The list is too long: update the menu"); return 1; }
