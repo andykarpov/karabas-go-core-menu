@@ -283,6 +283,11 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   on the bench decides). If its TLS fails: TLS on the menu CPU (BearSSL, the ESP as plain TCP,
   `AT+CIPRECVMODE=1`, the root certificates in `menu.bin`, the time from NTP). The last resort: an
   HTTP mirror on karabas.uk (user).
+- The bench check (Mini G, 2026-12-04): the ESP8266 has AT 1.7.6.0 (NonOS SDK 3.0.6). TCP works
+  (example.com:80 and karabas.uk:80 answer, karabas.uk with a 301 to https); `"SSL"` fails on
+  every host tried with `AT+CIPSSLSIZE=4096`: example.com, www.google.com, github.com,
+  api.github.com, raw.githubusercontent.com, karabas.uk (`CLOSED` after ~8 s, no `CONNECT`).
+  The TLS of the ESP is out: TLS on the CPU or the mirror. A connect takes ~8 s (TCP too).
 - The ESP uart at 921600 (user): a baud setting in `esp8266.vhd` (fifo 2048 + CTS are there),
   `AT+UART_CUR` while the CPU has the uart, back to 115200 for the MCU. 115200 is ~10 KB/s: a core
   of 2.4 MB (the mean of 70 cores, 167 MB in all) ~4 min; 921600 ~30 s.
