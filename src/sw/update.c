@@ -250,7 +250,10 @@ void us_check(void) {
     memcpy(us.fw_have, buf, 8);
     us.fw_have[8] = 0;
     us.fw_service = (buf[10] | buf[11] << 8) >> RPC_UPDATE & 1;
-    us.fw_slots = us.fw_service && n >= 14 && (buf[13] & 1);
+    // flags bit 0: the slots of a bootloader of its layout; bit 1: it takes the images of layout 2
+    // (all in 2 MB, firmware #184). v26120501 has bit 0 alone: layout 1, it refuses the images of
+    // the mirror, so the row says to update it once by kgff or BOOTSEL
+    us.fw_slots = us.fw_service && n >= 14 && (buf[13] & 3) == 3;
   }
   index_n = 0; index_cut = 0;
   phase = P_INDEX;

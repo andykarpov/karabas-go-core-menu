@@ -34,7 +34,7 @@ typedef struct {
   int row;                       // the cursor of the list (-1: the Install button)
   char fw_have[9], fw_new[16];   // the firmware build of the board, the latest release (tag)
   int fw_service;                // the firmware has RPC UPDATE
-  int fw_slots;                  // ... and the slots of the bootloader: it installs a firmware (SYS INFO flags)
+  int fw_slots;                  // ... and the slots of layout 2: it installs a firmware (SYS INFO flags 0, 1)
   int fw_manual;                 // the index has a firmware of the board, this one has no slots (BOOTSEL once)
   int fw_done;                   // a firmware staged: the board starts again
   int fw_writing;                // the firmware downloaded, written into the flash next (FW_APPLY, ~10 s): drawn first
