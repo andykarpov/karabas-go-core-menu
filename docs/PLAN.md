@@ -89,10 +89,12 @@ memory map of the CPU has slots for the two ports, RPC FS stays in the spec.
 ## The boot core in the flash of the RP2040 (user, 2026-11-21; to think over before the release)
 
 User again 2026-12-04 ("чтобы карта для старта платы была как бы необязательной"). Since the slots of
-the firmware (Ф7) the flash is known: a 25Q128 (16 MB) on all three boards, the firmware uses
-0x000000..0x80FFFF (bootloader, slot A, slot B, 4 MB each); ~8 MB from 0x810000 are free for a
-boot.kg partition, so the size question below is settled (no compression needed). The copy (b) can
-reuse the staging of the slots (`lib/common/fw_slots`: a header page written last, a crc).
+the firmware (Ф7) the flash is known: a 25Q128 (16 MB) on most boards, but some have a 25Q16
+(2 MB, user 2026-12-05). The slots therefore fit in 2 MB (layout 2, firmware #184: bootloader
+0x000000, slot A 0x010000, slot B 0x100000, 960 KB each, 64 KB free at 0x1F0000), so a boot.kg
+partition (~0.85 MB) fits only on a 16 MB chip, from 0x200000 (the firmware knows the size from the
+JEDEC id); a 2 MB board keeps the card. The copy (b) can reuse the staging of the slots
+(`lib/common/fw_slots`: a header page written last, a crc).
 
 Goal: the board starts the menu without the SD1 card (no card, a broken card, a card without
 boot.kg). The menu then shows "No cores on the SD card" and Setup (Wi-Fi, the clock, the pads) still
@@ -333,8 +335,10 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   HELLO in N s (ties with "the boot core in the flash of the RP2040").
 - The MCU firmware: shown only (installed / latest, "update with kgff or BOOTSEL"). Since 2026-12-05
   (user: "давай вариант с двумя слотами, он более безопасный") installed from the list too: the
-  firmware of karabas-go-firmware #182 has a bootloader and two flash slots (the 25Q128, 16 MB:
-  bootloader 0x000000, slot A 0x010000, slot B 0x410000) and says so in SYS INFO byte 13 bit 0. The
+  firmware of karabas-go-firmware #182 has a bootloader and two flash slots and says so in SYS INFO
+  byte 13 bit 0. Layout 1 (#182, v26120501: slot B 0x410000) was 16 MB only; some boards have a 25Q16
+  (2 MB), so #184 moved to layout 2 (slot B 0x100000, all in 2 MB) and sets bit 1 too: the row needs
+  both bits (v26120501 refuses a layout 2 image: it is updated once by kgff or BOOTSEL). The
   index (format 4, karabas-go-promo #21) has `fwimage` lines (`karabas_<board>.kgfw`); the row
   "Firmware (RP2040)" is offered on such a firmware only and installed last (UPDATE FW_BEGIN / WRITE /
   FW_APPLY: the firmware checks and stages the image into B, ~10 s, "Do not power off the board",
