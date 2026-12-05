@@ -266,7 +266,9 @@ static void draw_footer(void) {
 static void track_tab(void);
 static void draw(void) {
   track_tab();
-  pointer_hide();
+  // the pointer stays in the shown buffer while the frame is drawn into the other one: hidden
+  // first, it was missing for the whole drawing and came back late, as if under the buttons
+  // (user, 2026-12-05); scr_end draws it into the new frame
   scr_begin();
   look_apply();
   hit_clear();
@@ -449,7 +451,6 @@ void setup_open(void) {
 }
 
 void setup_key(const key_ev_t *e) {
-  pointer_hide();
   if (focus == F_CUSTOM) {
     error = 0;
     if (!custom_page()->key(e)) to_tabs();
@@ -462,7 +463,7 @@ void setup_key(const key_ev_t *e) {
   k.up = e->key == K_UP; k.down = e->key == K_DOWN; k.left = e->key == K_LEFT; k.right = e->key == K_RIGHT;
   k.enter = e->key == K_ENTER; k.esc = e->key == K_ESC; k.back = k.esc || e->key == K_BKSP; k.tab = e->key == K_TAB;
   k.shift = e->shift; k.repeat = e->repeat;
-  if (!(k.up || k.down || k.left || k.right || k.enter || k.back || k.tab)) { pointer_show(); return; }
+  if (!(k.up || k.down || k.left || k.right || k.enter || k.back || k.tab)) return;
   handle(&k);
 }
 
@@ -513,7 +514,6 @@ void setup_mouse(int ev) {
     if (focus == F_CUSTOM) { key_ev_t e = { 0 }; e.key = K_ESC; setup_key(&e); return; }
     keys_t k = { 0 };
     k.esc = k.back = 1;
-    pointer_hide();
     handle(&k);
     return;
   }
