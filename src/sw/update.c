@@ -3,12 +3,16 @@
 // The index (karabas-go-promo tools/sync.py MIRROR_FORMAT 3): tab separated lines,
 //   core <file> <id> <build> <board mask, hex> <size> <sha256> <name> <group>
 //   firmware <tag> <date>
+//   fwimage <file> <board> <version> <size> <sha256>     (format 4)
 // The installed builds: RPC CORES SCAN / ITEM (all the cores of this board on the card, boot.kg and
 // the hidden ones too). A download goes to the firmware in blocks of 508 (RPC UPDATE WRITE) as it
 // comes; a broken connection goes on from the byte it stopped at (Range), up to 3 times a file.
 // The ticks are those of kgff (xdemax): all cores on, a core turned off is not kept up to date (its
 // file name in karabas.ini [update_ignore] = 1, saved on Install and on leaving the page); the
 // install takes the cores on that are not on the card or older there.
+// The firmware (a fwimage line of the board, on a firmware with the slots of its bootloader: SYS
+// INFO flags bit 0) is a row of the list, installed last: FW_BEGIN, WRITE, FW_APPLY (the firmware
+// stages it into its flash slot B and the MCU starts again: the board with it).
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -21,7 +25,8 @@
 #include "mmio.h"
 
 enum { RPC_UPDATE = 5 };
-enum { U_BEGIN = 0, U_WRITE = 1, U_COMMIT = 2, U_ABORT = 3 };
+enum { U_BEGIN = 0, U_WRITE = 1, U_COMMIT = 2, U_ABORT = 3, U_FW_BEGIN = 4, U_FW_APPLY = 5 };
+#define FW_APPLY_MS 30000         // the image into the flash: ~50 ms a 4 KB sector
 enum { P_NONE, P_INDEX, P_FILE };
 
 #define INDEX_MAX 65536           // format 2: ~12 KB for 70 cores (2026-12-04)
@@ -95,16 +100,19 @@ static void installed(void) {
   }
 }
 
+// boot.kg, then the firmware last (the menu, the board start again)
+static int rank(const upd_entry_t *e) { return e->fw ? 2 : !strcasecmp(e->file, "boot.kg"); }
+
 static int by_name(const void *a, const void *b) {
   const upd_entry_t *x = a, *y = b;
-  int bx = !strcasecmp(x->file, "boot.kg"), by = !strcasecmp(y->file, "boot.kg");
-  if (bx != by) return bx - by;                 // boot.kg last
+  if (rank(x) != rank(y)) return rank(x) - rank(y);
   return strcasecmp(x->name, y->name);
 }
 
 static void parse_index(int board) {
   us.n = 0;
   us.fw_new[0] = 0;
+  us.fw_manual = 0;
   index_buf[index_n] = 0;
   for (char *line = index_buf; line && *line; ) {
     char *next = strchr(line, '\n');
@@ -112,6 +120,27 @@ static void parse_index(int board) {
     char kind[12], f[72];
     char *p = field(line, kind, sizeof(kind));
     if (!strcmp(kind, "firmware")) field(p, us.fw_new, sizeof(us.fw_new));
+    else if (!strcmp(kind, "fwimage") && us.n < UPD_MAX) {
+      upd_entry_t *e = &us.e[us.n];
+      memset(e, 0, sizeof(*e));
+      p = field(p, e->file, sizeof(e->file));
+      p = field(p, f, sizeof(f));
+      int for_board = atoi(f);
+      p = field(p, e->build, sizeof(e->build));      // the version, its yymmddhh
+      p = field(p, f, sizeof(f));
+      e->size = strtoul(f, 0, 10);
+      field(p, e->sha, sizeof(e->sha));
+      if (for_board == board && e->size && strlen(e->sha) == 64) {
+        if (!us.fw_slots) us.fw_manual = 1;
+        else {
+          strcpy(e->id, "firmware");
+          strcpy(e->name, "Firmware (RP2040)");
+          snprintf(e->have, sizeof(e->have), "%s", us.fw_have);
+          e->fw = 1;
+          us.n++;
+        }
+      }
+    }
     else if (!strcmp(kind, "core") && us.n < UPD_MAX) {
       upd_entry_t *e = &us.e[us.n];
       memset(e, 0, sizeof(*e));
@@ -215,12 +244,13 @@ void us_check(void) {
   uint16_t n;
   us.screen = US_CHECK;
   us.error = 0;
-  us.fw_service = 0;
+  us.fw_service = us.fw_slots = 0;
   strcpy(us.fw_have, "?");
   if (rpc_call(RPC_SYS, 0, 0, 0, buf, sizeof(buf), &n, 1000) == RPC_OK && n >= 12) {
     memcpy(us.fw_have, buf, 8);
     us.fw_have[8] = 0;
     us.fw_service = (buf[10] | buf[11] << 8) >> RPC_UPDATE & 1;
+    us.fw_slots = us.fw_service && n >= 14 && (buf[13] & 1);
   }
   index_n = 0; index_cut = 0;
   phase = P_INDEX;
@@ -231,11 +261,13 @@ void us_check(void) {
 
 // ---- the install ----
 
-static int rpc_update(uint8_t fn, const void *in, uint16_t len) {
+static int rpc_update_ms(uint8_t fn, const void *in, uint16_t len, uint32_t ms) {
   uint8_t out[8];
   uint16_t n;
-  return rpc_call(RPC_UPDATE, fn, in, len, out, sizeof(out), &n, 5000);
+  return rpc_call(RPC_UPDATE, fn, in, len, out, sizeof(out), &n, ms);
 }
+
+static int rpc_update(uint8_t fn, const void *in, uint16_t len) { return rpc_update_ms(fn, in, len, 5000); }
 
 static int flush_block(void) {
   if (!block_n) return 1;
@@ -287,7 +319,7 @@ static void next_file(void) {
   req[0] = (uint8_t) e->size; req[1] = (uint8_t) (e->size >> 8); req[2] = (uint8_t) (e->size >> 16); req[3] = (uint8_t) (e->size >> 24);
   int len = (int) strlen(e->file) + 1;
   memcpy(req + 4, e->file, len);
-  int st = rpc_update(U_BEGIN, req, (uint16_t) (4 + len));
+  int st = e->fw ? rpc_update(U_FW_BEGIN, req, 4) : rpc_update(U_BEGIN, req, (uint16_t) (4 + len));
   if (st != RPC_OK) {
     entry_error(st == RPC_IO ? "no room on the card" : st == RPC_BUSY ? "the card is busy" : "cannot write it");
     next_file();
@@ -326,6 +358,9 @@ static void file_end(void) {
   if (received != e->size || strcmp(hex, e->sha) != 0) {
     rpc_update(U_ABORT, 0, 0);
     entry_error("the download is damaged");
+  } else if (e->fw) {
+    us.fw_writing = 1;           // the screen says so first, FW_APPLY on the next tick (fw_apply)
+    return;
   } else if (!flush_block() || rpc_update(U_COMMIT, backup, (uint16_t) (strlen(backup) + 1)) != RPC_OK) {
     rpc_update(U_ABORT, 0, 0);
     entry_error("cannot write it");
@@ -336,6 +371,25 @@ static void file_end(void) {
     strcpy(e->have, e->build);
     e->state = UE_SAME;
     if (!strcasecmp(e->file, "boot.kg")) us.boot_done = 1;
+  }
+  next_file();
+}
+
+// the firmware written into slot B by the firmware itself (~10 s, the RPC waits); the board
+// starts again after the response, the bootloader copies it (~10 s more, the screen stays)
+static void fw_apply(void) {
+  upd_entry_t *e = &us.e[us.cur];
+  int st = flush_block() ? rpc_update_ms(U_FW_APPLY, 0, 0, FW_APPLY_MS) : RPC_IO;
+  us.fw_writing = 0;
+  if (st != RPC_OK) {
+    rpc_update(U_ABORT, 0, 0);
+    entry_error(st == RPC_ARGS ? "not for this board" : "cannot write it");
+  } else {
+    us.ok++;
+    us.fw_done = 1;
+    us.boot_done = 0;            // no Restart of the menu: the whole board starts again
+    strcpy(e->have, e->build);
+    e->state = UE_SAME;
   }
   next_file();
 }
@@ -351,7 +405,7 @@ void us_install(void) {
              t[2] % 100, t[3] % 100, t[4] % 100, t[5] % 100, t[6] % 100);
   else strcpy(backup, "backup_2000-01-01_00-00-00");
   us.screen = US_INSTALL;
-  us.ok = us.failed = us.boot_done = 0;
+  us.ok = us.failed = us.boot_done = us.fw_done = us.fw_writing = 0;
   us.last_error[0] = 0;
   us.total_done = 0;
   us.speed = 0;
@@ -390,6 +444,7 @@ void us_leave(void) {
 
 int us_tick(void) {
   if (phase == P_NONE) return 0;
+  if (us.fw_writing) { fw_apply(); return 1; }
   int st = http_poll();
   if (phase == P_INDEX) {
     if (st == HTTP_ERROR) {

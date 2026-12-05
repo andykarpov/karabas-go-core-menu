@@ -88,6 +88,12 @@ memory map of the CPU has slots for the two ports, RPC FS stays in the spec.
 
 ## The boot core in the flash of the RP2040 (user, 2026-11-21; to think over before the release)
 
+User again 2026-12-04 ("чтобы карта для старта платы была как бы необязательной"). Since the slots of
+the firmware (Ф7) the flash is known: a 25Q128 (16 MB) on all three boards, the firmware uses
+0x000000..0x80FFFF (bootloader, slot A, slot B, 4 MB each); ~8 MB from 0x810000 are free for a
+boot.kg partition, so the size question below is settled (no compression needed). The copy (b) can
+reuse the staging of the slots (`lib/common/fw_slots`: a header page written last, a crc).
+
 Goal: the board starts the menu without the SD1 card (no card, a broken card, a card without
 boot.kg). The menu then shows "No cores on the SD card" and Setup (Wi-Fi, the clock, the pads) still
 works. To decide:
@@ -325,7 +331,16 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   Shift+BACKUP works) and renames the `.tmp`. A broken download leaves only the `.tmp`.
 - `boot.kg` last, after its sha256; the firmware loads the backup one when the new one gives no
   HELLO in N s (ties with "the boot core in the flash of the RP2040").
-- The MCU firmware: shown only (installed / latest, "update with kgff or BOOTSEL").
+- The MCU firmware: shown only (installed / latest, "update with kgff or BOOTSEL"). Since 2026-12-05
+  (user: "давай вариант с двумя слотами, он более безопасный") installed from the list too: the
+  firmware of karabas-go-firmware #182 has a bootloader and two flash slots (the 25Q128, 16 MB:
+  bootloader 0x000000, slot A 0x010000, slot B 0x410000) and says so in SYS INFO byte 13 bit 0. The
+  index (format 4, karabas-go-promo #21) has `fwimage` lines (`karabas_<board>.kgfw`); the row
+  "Firmware (RP2040)" is offered on such a firmware only and installed last (UPDATE FW_BEGIN / WRITE /
+  FW_APPLY: the firmware checks and stages the image into B, ~10 s, "Do not power off the board",
+  then the board starts again and the bootloader copies B into A, ~10 s, the picture stays). On an
+  older firmware the row is not offered: the hint says to update it once by kgff or BOOTSEL. Mini G
+  bench 2026-12-05: 26120501 / 04 / 05 installed, a Go image refused; Go / Mini not yet on a board.
 - UI: Setup > Updates: Check (to the Wi-Fi page when not connected), rows "name, installed ->
   available, size, state" (new / newer on the card / not for this board / up to date), select,
   All / None, the ticks kept in `[update_ignore]` of karabas.ini; Install with the file and total bars, time left,
