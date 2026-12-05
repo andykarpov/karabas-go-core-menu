@@ -340,9 +340,9 @@ int main(int argc, char **argv) {
     for (uint32_t p : frame) { fputc(p >> 16, o); fputc((p >> 8) & 255, o); fputc(p & 255, o); }
     fclose(o);
     int white = 0, selc = 0;
-    for (uint32_t p : frame) { if (p == 0xffffff) white++; if (p == 0x2850d8) selc++; }
-    // the button of the second core (Agon after Down) in the active colour 0x0000c8, the first in
-    // the button colour 0x202026 (the defaults of the firmware): a pixel left of the text
+    for (uint32_t p : frame) { if (p == 0xe0fcff) white++; if (p == 0x2850d8) selc++; }
+    // the button of the second core (Agon after Down) in the active colour 0x9090b0, the first in
+    // the button colour 0x3e4260 (the defaults of the firmware): a pixel left of the text
     // (last_core=c.kg: the fourth one after Down, the first stays in the button colour)
     const char *lk = getenv("TB_LOOK");
     int row = lk && strstr(lk, "last_core=c.kg") ? 3 : 1;
@@ -350,10 +350,10 @@ int main(int argc, char **argv) {
     printf("tb_menu_soc: the frame is %d x %d\n", W, H);
     int want_w = lk && strstr(lk, "video_mode=1") ? 800 : 640;
     if (W != want_w) { printf("tb_menu_soc: the video mode is not that of karabas.ini (%d wanted)\n", want_w); errors++; }
-    if (white < 1000) { printf("tb_menu_soc: %d white pixels, no text\n", white); errors++; }
-    if (getenv("TB_MOUSE") || getenv("TB_WIFI")) b1 = 0x202026, b2 = 0x0000c8;   // not the list  // the frame is before the clicks: not checked
-    if (b2 != 0x0000c8) { printf("tb_menu_soc: the button %d is not active (%06x)\n", row + 1, b2); errors++; }
-    if (b1 != 0x202026) { printf("tb_menu_soc: the first button is not a button (%06x)\n", b1); errors++; }
+    if (white < 1000) { printf("tb_menu_soc: %d text pixels (0xe0fcff), no text\n", white); errors++; }
+    if (getenv("TB_MOUSE") || getenv("TB_WIFI")) b1 = 0x3e4260, b2 = 0x9090b0;   // not the list  // the frame is before the clicks: not checked
+    if (b2 != 0x9090b0) { printf("tb_menu_soc: the button %d is not active (%06x)\n", row + 1, b2); errors++; }
+    if (b1 != 0x3e4260) { printf("tb_menu_soc: the first button is not a button (%06x)\n", b1); errors++; }
     printf("tb_menu_soc: frame.ppm, %d white, %d selection pixels\n", white, selc);
   }
   if (getenv("TB_SETUP")) {
@@ -363,7 +363,7 @@ int main(int argc, char **argv) {
     uint32_t s1 = sz == W * H ? setup_frame[(88 + 12) * W + 24] : 0;
     uint32_t s2 = sz == W * H ? setup_frame[(88 + step + 12) * W + 24] : 0;
     printf("tb_menu_soc: Setup frame, System %06x, Autoload %06x\n", s1, s2);
-    if (s1 != 0x0000c8 || s2 != 0x202026) { printf("tb_menu_soc: Setup is not drawn\n"); errors++; }
+    if (s1 != 0x9090b0 || s2 != 0x3e4260) { printf("tb_menu_soc: Setup is not drawn\n"); errors++; }
     FILE *o = fopen("frame_setup.ppm", "wb");
     fprintf(o, "P6 %d %d 255\n", W, H);
     for (uint32_t p : setup_frame) { fputc(p >> 16, o); fputc((p >> 8) & 255, o); fputc(p & 255, o); }

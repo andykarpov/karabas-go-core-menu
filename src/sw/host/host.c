@@ -77,9 +77,7 @@ static const char *ini[][3] = {
   { "update_ignore", "agon.kg", "1" },
   { "ft812", "time", "1" }, { "ft812", "date", "1" }, { "ft812", "char", "1" }, { "ft812", "mouse_speed", "5" },
   { "ft812", "sound", "1" }, { "ft812", "click", "1" }, { "ft812", "video_mode", "0" },
-  { "ft812", "color_bg", "000608" }, { "ft812", "color_gradient", "006a80" }, { "ft812", "color_button", "0e2228" },
-  { "ft812", "color_active", "00a0b8" }, { "ft812", "color_text", "e0fcff" }, { "ft812", "color_text_active", "ffffff" },
-  { "ft812", "color_copyright", "5a8088" },
+  // no color_*: the default theme (Karabas)
   { "groups", "c64", "My cores" }, { "groups", "zxuno", "My cores" }, { "groups", "bbc", "" },   // the user's
 };
 static const char *core_list[][3] = {   // file, name, id
@@ -362,6 +360,8 @@ int main(int argc, char **argv) {
   keys("x");                                     dump("04b_mode_back");
   keys("xde");                                   dump("05_page_sound");
   keys("xde");                                   dump("06_page_theme");
+  keys("r");                                     dump("06b_theme_old");   // the next theme: Old Karabas
+  keys("l");
   keys("de");                                    dump("07_color_editor");
   keys("xxde");                                  dump("08_page_clock");
   keys("xd");                                    dump("09_tabs_wifi");
