@@ -354,7 +354,9 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
 
 ## Open items
 
-- The mouse pointer goes away while Setup is moved through by the keys (user, 2026-12-04): to fix.
+- The mouse pointer of Setup looked as if it went under the buttons when moved fast (user, 2026-12-04): FIXED
+  2026-12-05, build 26120501: a redraw (the hover of another button) hid it in the shown frame for the whole
+  drawing of the next one; it stays now until the flip (scr_end draws it into the new frame). Mini G checked.
 
 - ESP8266 reset at the start of the boot core on Go / Mini (user, 2026-11-29): the boot core itself pulses
   `ESP_RESET_N` (FPGA K6, held Z in the Go / Mini tops before) low for ~50 ms after its start; no firmware change.
