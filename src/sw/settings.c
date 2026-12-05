@@ -50,13 +50,13 @@ const setting_t settings[S_COUNT] = {
   B("Start sound",    "A melody when a core starts",    "ft812", "sound", 1),
   B("Key click",      "A click on every key",           "ft812", "click", 1),
   { "Theme",          "The colors of the menu",         0, 0, SK_CHOICE, 0, 0, 0, 0, 0 },
-  K("Background",     "Behind everything",              "color_bg", 0x010101),
-  K("Gradient",       "The glow at the top",            "color_gradient", 0x0000c8),
-  K("Button",         "The buttons",                    "color_button", 0x202026),
-  K("Active button",  "The chosen button",              "color_active", 0x0000c8),
-  K("Text",           "The text and the buttons",       "color_text", 0xffffff),
-  K("Active text",    "The text of the chosen button",  "color_text_active", 0xffffff),
-  K("Footer text",    "The build, page and autoload",   "color_copyright", 0x787878),
+  K("Background",     "Behind everything",              "color_bg", 0x000608),
+  K("Gradient",       "The glow at the top",            "color_gradient", 0x505290),
+  K("Button",         "The buttons",                    "color_button", 0x3e4260),
+  K("Active button",  "The chosen button",              "color_active", 0x9090b0),
+  K("Text",           "The text and the buttons",       "color_text", 0xe0fcff),
+  K("Active text",    "The text of the chosen button",  "color_text_active", 0x000000),
+  K("Footer text",    "The build, page and autoload",   "color_copyright", 0x8288b8),
   { "Time zone",      "",                               "setup", "tz", SK_OTHER, 0, 0, 0, 0, 0 },
 };
 
@@ -65,13 +65,14 @@ const int settings_mx_len = sizeof(settings_mx_ids);
 
 typedef struct { const char *name; uint32_t c[7]; } theme_t;   // bg, gradient, button, active, text, text active, footer
 static const theme_t themes[] = {
-  { "Classic",  { 0x010101, 0x0000c8, 0x202026, 0x0000c8, 0xffffff, 0xffffff, 0x787878 } },
-  { "Spectrum", { 0x000000, 0x0000d7, 0x10102a, 0xd7d700, 0xffffff, 0x000000, 0x00d7d7 } },
-  { "Emerald",  { 0x000400, 0x00702a, 0x102016, 0x00a040, 0xc8ffd0, 0xffffff, 0x4f7a58 } },
-  { "Amber",    { 0x0a0500, 0x8a4a00, 0x241808, 0xc87000, 0xffd9a0, 0x1a0d00, 0x8a6a40 } },
-  { "Crimson",  { 0x080000, 0xa00018, 0x261012, 0xc8102a, 0xffe0e0, 0xffffff, 0x806060 } },
-  { "Ocean",    { 0x000608, 0x006a80, 0x0e2228, 0x00a0b8, 0xe0fcff, 0xffffff, 0x5a8088 } },
-  { "Mono",     { 0x000000, 0x505050, 0x202020, 0xc0c0c0, 0xe0e0e0, 0x000000, 0x707070 } },
+  { "Karabas",     { 0x000608, 0x505290, 0x3e4260, 0x9090b0, 0xe0fcff, 0x000000, 0x8288b8 } },
+  { "Old Karabas", { 0x010101, 0x0000c8, 0x202026, 0x0000c8, 0xffffff, 0xffffff, 0x787878 } },
+  { "Spectrum",    { 0x000000, 0x0000d7, 0x10102a, 0xd7d700, 0xffffff, 0x000000, 0x00d7d7 } },
+  { "Emerald",     { 0x000400, 0x00702a, 0x102016, 0x00a040, 0xc8ffd0, 0xffffff, 0x4f7a58 } },
+  { "Amber",       { 0x0a0500, 0x8a4a00, 0x241808, 0xc87000, 0xffd9a0, 0x1a0d00, 0x8a6a40 } },
+  { "Crimson",     { 0x080000, 0xa00018, 0x261012, 0xc8102a, 0xffe0e0, 0xffffff, 0x806060 } },
+  { "Ocean",       { 0x000608, 0x006a80, 0x0e2228, 0x00a0b8, 0xe0fcff, 0xffffff, 0x5a8088 } },
+  { "Mono",        { 0x000000, 0x505050, 0x202020, 0xc0c0c0, 0xe0e0e0, 0x000000, 0x707070 } },
 };
 #define THEMES ((int) (sizeof(themes) / sizeof(themes[0])))
 

@@ -67,7 +67,7 @@ int parse_uint(const char *s, int *v) {
 
 // ---- the look ----
 
-look_t look = { 0x010101, 0x0000c8, 0x202026, 0x0000c8, 0xffffff, 0xffffff, 0x787878, 1, 1, 1, 3, 1, 1 };
+look_t look = { 0x000608, 0x505290, 0x3e4260, 0x9090b0, 0xe0fcff, 0x000000, 0x8288b8, 1, 1, 1, 3, 1, 1 };
 
 void look_apply(void) {
   R_GRAD_TOP = look.gradient;
