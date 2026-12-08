@@ -1,7 +1,7 @@
 {
     "id": "boot",
     "name": "Boot Menu",
-    "build": "26120822",
+    "build": "26120823",
     "visible": false,
     "type": "boot",
     "order": 1,
