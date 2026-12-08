@@ -323,7 +323,12 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   number (0 karabas.uk, the default: `dl.karabas.uk` through the CDN only; 1 Mirror 1 =
   `http://sentinelprime.crazedns.ru:8095/dl/cores/`, plain HTTP on 8095 despite the https link,
   `Server: karabas-mirror/1.0`, the same index and files, Range; 2 Mirror 2 =
-  `http://83.69.2.63:8095/dl/cores/`, the same, user 2026-12-08). The table of hosts is in
+  `http://83.69.2.63:8095/dl/cores/`, the same, user 2026-12-08; 3 Custom (user 2026-12-08): the
+  address typed in Setup, Enter on Update mirror = Custom opens a text field, karabas.ini
+  `[update] url` (own CFG GET / SET: up to 63 chars, a line of karabas.ini is at most 78, the
+  firmware refuses a longer SET), `[http://]host[:port][/path]`, the path `/dl/cores/` when none;
+  https and other schemes refused (`http_url_parse`, the host letters / digits / '.' / '-' only:
+  it goes into AT+CIPSTART); new mirrors after Custom). The table of hosts is in
   `update.c`, one host a mirror (a new mirror goes last: the number of the ini stays). Only the
   chosen one is asked, nothing else when it fails (user: what is chosen is used, no automatic
   choice; not even karabas.uk behind its CDN). The check, the hint of the Install button name the mirror; a list of

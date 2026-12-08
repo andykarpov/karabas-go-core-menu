@@ -34,3 +34,8 @@ void marker(int x, int y, int h, uint32_t surface);
 int32_t row_back(int x, int y, int w, int h, int focused, int hovered);
 // a button of a page (ft_page_button): lit when focused on a focused page, a hover frame
 void page_button(int x, int y, int w, const char *label, int focused, int focused_page, int id);
+// a text field being typed into (the Wi-Fi password, the mirror address): one char a cell, the tail
+// that fits, a cyan cursor at the end; hidden: '*' for each char
+void text_field(int x, int y, int w, const char *text, int hidden);
+// a key typed into a text of at most max chars: Backspace, the printable chars (32..126); 1 if it took it
+int text_edit(char *text, int max, const key_ev_t *e);

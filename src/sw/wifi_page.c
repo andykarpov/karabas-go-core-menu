@@ -15,7 +15,6 @@ enum { HIT_STATUS = 0, HIT_RETRY = 10, HIT_RESCAN, HIT_NEXT, HIT_CONNECT, HIT_SH
 #define BTN_W 220
 #define BTN_STEP 40
 #define LIST_ROW_H 30
-#define CHAR_W 13
 #define BAR_H 20
 #define LOCK_W 14
 
@@ -41,20 +40,7 @@ static void message(int y, const char *msg, uint32_t color) {
   gfx_text_left(&f27, px + 16, y, fit(&f27, msg, pw - 32), gfx_ramp_alpha(color));
 }
 
-// the text field: one char per CHAR_W, the tail that fits, a cyan cursor at the end
-static void field(int y, const char *text, int hidden) {
-  int fx = px + 16, fw = pw - 32, width = (fw - 16) / CHAR_W;
-  int len = strlen(text), from = len >= width ? len - width + 1 : 0;
-  gfx_round_rect(fx - 2, y - 2, fw + 4, FIELD_H + 4, 4, gfx_ramp_alpha(look.active));
-  gfx_round_rect(fx, y, fw, FIELD_H, 4, gfx_ramp_over(look.bg, look.active));
-  for (int i = from; i <= len; i++) {
-    int cx = fx + 8 + (i - from) * CHAR_W;
-    if (i == len) { gfx_round_rect(cx - 1, y + 3, CHAR_W + 2, FIELD_H - 6, 1, gfx_ramp_over(CURSOR_COLOR, look.bg)); break; }
-    char ch[2] = { hidden ? '*' : text[i], 0 };
-    if (ch[0] < 32 || ch[0] >= 127) ch[0] = '?';
-    gfx_text_center(&f27, cx + CHAR_W / 2, y + FIELD_H / 2, ch, gfx_ramp_over(look.text, look.bg));
-  }
-}
+static void field(int y, const char *text, int hidden) { text_field(px + 16, y, pw - 32, text, hidden); }
 
 static void status(int y) {
   const ws_t *w = ws_state();

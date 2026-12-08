@@ -133,6 +133,30 @@ int main(int argc, char **argv) {
   srv_host = "83.69.2.63";
   if (download("index.txt", 0, 1 << 20) != HTTP_DONE || got_n != n) { printf("Mirror 2 index.txt: %s\n", http_error()); errors++; }
   else printf("Mirror 2 (an IP, port 8095): index.txt ok\n");
+  { // the addresses of a custom mirror
+    struct { const char *url, *host, *path; int port; int ok; } u[] = {
+      { "http://83.69.2.63:8095", "83.69.2.63", "/dl/cores/", 8095, 1 },
+      { "  example.com/mirror  ", "example.com", "/mirror/", 80, 1 },
+      { "HTTP://a-b.example.com:80/x/y/", "a-b.example.com", "/x/y/", 80, 1 },
+      { "host.net/", "host.net", "/dl/cores/", 80, 1 },
+      { "https://example.com", 0, 0, 0, 0 }, { "ftp://example.com", 0, 0, 0, 0 }, { "", 0, 0, 0, 0 },
+      { "http://", 0, 0, 0, 0 }, { "ex\"ample.com", 0, 0, 0, 0 }, { "example.com:0", 0, 0, 0, 0 },
+      { "example.com:70000", 0, 0, 0, 0 }, { "example.com:", 0, 0, 0, 0 }, { "example.com/a b", 0, 0, 0, 0 },
+      { "example.com/a?b", 0, 0, 0, 0 }, { "exa_mple.com", 0, 0, 0, 0 },
+      { "example.com/0123456789012345678901234567890123456789", 0, 0, 0, 0 },
+      { "a0123456789012345678901234567890123456789.com", 0, 0, 0, 0 },
+    };
+    int bad_urls = 0;
+    for (unsigned i = 0; i < sizeof(u) / sizeof(u[0]); i++) {
+      char h[HTTP_HOST_MAX + 1] = "", p[HTTP_PATH_MAX + 1] = "";
+      int port = 0;
+      const char *bad = http_url_parse(u[i].url, "/dl/cores/", h, &port, p);
+      int good = u[i].ok ? !bad && !strcmp(h, u[i].host) && !strcmp(p, u[i].path) && port == u[i].port : bad != 0;
+      if (!good) { printf("url '%s': %s -> %s %d %s\n", u[i].url, bad ? bad : "ok", h, port, p); bad_urls++; }
+    }
+    errors += bad_urls;
+    if (!bad_urls) printf("custom mirror addresses ok\n");
+  }
   printf("test_http: %d errors\n", errors);
   return errors != 0;
 }

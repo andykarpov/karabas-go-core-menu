@@ -50,15 +50,16 @@ static int installed_any;             // cores written since the core list was r
 
 // The mirrors: the same files under UPD_PATH (karabas-go-promo tools/sync.py), plain HTTP, one host
 // each. Only the chosen one is asked, nothing else when it fails (user 2026-12-08: what is chosen is
-// used, no automatic choice)
-const char *const upd_mirror_names[UPD_MIRRORS] = { "karabas.uk", "Mirror 1", "Mirror 2" };
+// used, no automatic choice). Custom: the address typed in Setup, its own path
+const char *const upd_mirror_names[UPD_MIRRORS] = { "karabas.uk", "Mirror 1", "Mirror 2", "Custom" };
 typedef struct { uint16_t port; const char *host; } host_t;
-static const host_t hosts[UPD_MIRRORS] = {
+static const host_t hosts[UPD_CUSTOM] = {
   { 80, "dl.karabas.uk" },                     // karabas.uk through the Cloudflare CDN (~20 ms instead of ~250 to the server in the US)
   { 8095, "sentinelprime.crazedns.ru" },
   { 8095, "83.69.2.63" },
 };
-static const host_t *host;
+static char h_host[HTTP_HOST_MAX + 1], h_path[HTTP_PATH_MAX + 1];   // the host of this check
+static int h_port;
 
 
 const us_t *us_state(void) { return &us; }
@@ -272,11 +273,22 @@ void us_check(void) {
   int m = set_val[S_MIRROR];
   if (m < 0 || m >= UPD_MIRRORS) m = 0;
   us.mirror = us.mirror_set = m;
-  host = &hosts[m];
+  strcpy(us.url, set_mirror_url);
+  if (m == UPD_CUSTOM) {
+    const char *bad = http_url_parse(set_mirror_url, UPD_PATH, h_host, &h_port, h_path);
+    if (bad) { fail(set_mirror_url[0] ? bad : "Type the address in System > Update mirror"); return; }
+  } else {
+    strcpy(h_host, hosts[m].host);
+    h_port = hosts[m].port;
+    strcpy(h_path, UPD_PATH);
+  }
+  strcpy(us.label, m == UPD_CUSTOM ? h_host : upd_mirror_names[m]);
   index_n = 0; index_cut = 0;
   phase = P_INDEX;
   esp_own(1);
-  http_get(host->host, host->port, UPD_PATH "index.txt", 0, index_sink);
+  char path[HTTP_PATH_MAX + 16];
+  snprintf(path, sizeof(path), "%sindex.txt", h_path);
+  http_get(h_host, h_port, path, 0, index_sink);
 }
 
 // ---- the install ----
@@ -320,9 +332,9 @@ static void file_sink(const uint8_t *d, uint32_t n) {
 
 static void file_get(void) {
   // ?v=: a new build is a new URL for the cache of the CDN (the file name stays the same)
-  char path[80];
-  snprintf(path, sizeof(path), UPD_PATH "%s?v=%.8s", us.e[us.cur].file, us.e[us.cur].sha);
-  http_get(host->host, host->port, path, received, file_sink);
+  char path[HTTP_PATH_MAX + 48];
+  snprintf(path, sizeof(path), "%s%s?v=%.8s", h_path, us.e[us.cur].file, us.e[us.cur].sha);
+  http_get(h_host, h_port, path, received, file_sink);
 }
 
 static void entry_error(const char *why) {

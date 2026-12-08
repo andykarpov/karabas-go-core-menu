@@ -4,11 +4,15 @@
 #pragma once
 #include <stdint.h>
 #include "ui.h"
+#include "http.h"
 
 #define UPD_MAX 128
 // the mirrors (Setup > System > Update mirror, karabas.ini [update] mirror = the number; only the
-// chosen one is asked): their names for the setting; the hosts are in update.c. A new mirror goes last (the number of the ini stays)
-#define UPD_MIRRORS 3
+// chosen one is asked): their names for the setting; the hosts are in update.c. Custom: the address
+// typed in Setup (set_mirror_url, karabas.ini [update] url). A new mirror goes last, after Custom
+// (the numbers of the ini stay)
+#define UPD_MIRRORS 4
+#define UPD_CUSTOM 3
 extern const char *const upd_mirror_names[UPD_MIRRORS];
 #define UPD_PATH "/dl/cores/"
 
@@ -34,6 +38,8 @@ typedef struct {
   char fw_have[9], fw_new[16];   // the firmware build of the board, the latest release (tag)
   int mirror;                    // the mirror asked / that gave the list (an index of upd_mirror_names)
   int mirror_set;                // the one chosen in Setup at the check: another chosen since = check again
+  char url[64];                  // ... and the custom address then (another typed since = check again)
+  char label[40];                // the mirror named on the page: its name, the host of Custom
   int fw_service;                // the firmware has RPC UPDATE
   int fw_slots;                  // ... and the slots of layout 2: it installs a firmware (SYS INFO flags 0, 1)
   int fw_manual;                 // the index has a firmware of the board, this one has no slots (BOOTSEL once)
