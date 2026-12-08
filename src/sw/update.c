@@ -51,11 +51,12 @@ static int installed_any;             // cores written since the core list was r
 // The mirrors: the same files under UPD_PATH (karabas-go-promo tools/sync.py), plain HTTP, one host
 // each. Only the chosen one is asked, nothing else when it fails (user 2026-12-08: what is chosen is
 // used, no automatic choice)
-const char *const upd_mirror_names[UPD_MIRRORS] = { "karabas.uk", "Mirror 1" };
+const char *const upd_mirror_names[UPD_MIRRORS] = { "karabas.uk", "Mirror 1", "Mirror 2" };
 typedef struct { uint16_t port; const char *host; } host_t;
 static const host_t hosts[UPD_MIRRORS] = {
   { 80, "dl.karabas.uk" },                     // karabas.uk through the Cloudflare CDN (~20 ms instead of ~250 to the server in the US)
   { 8095, "sentinelprime.crazedns.ru" },
+  { 8095, "83.69.2.63" },
 };
 static const host_t *host;
 

@@ -454,6 +454,13 @@ int main(int argc, char **argv) {
     setup_draw_now();                            dump("39_updates_mirror1_down");
     if (us_state()->screen != US_ERROR || us_state()->mirror != 1) printf("BAD: Mirror 1 down, but no error\n");
     unsetenv("FAKE_MIRROR1_DOWN");
+    // Mirror 2: its list
+    set_val[S_MIRROR] = 2;
+    us_check();
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    ((us_t *) us_state())->row = -1;
+    setup_draw_now();                            dump("39b_updates_mirror2_list");
+    if (us_state()->screen != US_LIST || us_state()->mirror != 2) printf("BAD: no list of Mirror 2\n");
     set_val[S_MIRROR] = 0;
     // karabas.uk chosen, its CDN does not connect: an error too (karabas.uk itself is not asked)
     setenv("FAKE_CDN_DOWN", "1", 1);
