@@ -1,4 +1,4 @@
-// The core updates of Setup > Updates (docs/PLAN.md Ф7): the index of the mirror of karabas.uk
+// The core updates of Setup > Updates (docs/PLAN.md Ф7): the index of a mirror of karabas.uk
 // against the cores on the card, then the chosen .kg downloaded, checked (sha256) and written by
 // the firmware (RPC 5 UPDATE: a .tmp, then in place of the old file, that one into a kgff backup).
 #pragma once
@@ -6,11 +6,10 @@
 #include "ui.h"
 
 #define UPD_MAX 128
-// a test build may give its own (-DUPD_HOST='"192.168.1.10"' -DUPD_HOST_DIRECT=... -DHTTP_PORT=8080)
-#ifndef UPD_HOST
-#define UPD_HOST "dl.karabas.uk"         // through the Cloudflare CDN (~20 ms instead of ~250 to the server in the US)
-#define UPD_HOST_DIRECT "karabas.uk"     // the server itself: when the CDN does not answer
-#endif
+// the mirrors (Setup > System > Update mirror, karabas.ini [update] mirror = the number; only the
+// chosen one is asked): their names for the setting; the hosts are in update.c. A new mirror goes last (the number of the ini stays)
+#define UPD_MIRRORS 2
+extern const char *const upd_mirror_names[UPD_MIRRORS];
 #define UPD_PATH "/dl/cores/"
 
 // a core of the index: its state against the card
@@ -33,6 +32,8 @@ typedef struct {
   int n;                         // entries of this board
   int row;                       // the cursor of the list (-1: the Install button)
   char fw_have[9], fw_new[16];   // the firmware build of the board, the latest release (tag)
+  int mirror;                    // the mirror asked (US_CHECK) or that gave the list (an index of upd_mirror_names)
+  int mirror_set;                // the one chosen in Setup at the check: another chosen since = check again
   int fw_service;                // the firmware has RPC UPDATE
   int fw_slots;                  // ... and the slots of layout 2: it installs a firmware (SYS INFO flags 0, 1)
   int fw_manual;                 // the index has a firmware of the board, this one has no slots (BOOTSEL once)

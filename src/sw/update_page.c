@@ -1,4 +1,4 @@
-// The Updates page of Setup (docs/PLAN.md Ф7): update.c checks the mirror of karabas.uk and installs;
+// The Updates page of Setup (docs/PLAN.md Ф7): update.c checks a mirror of karabas.uk and installs;
 // this page draws it. Nothing starts by itself: Check asks the server.
 #include <string.h>
 #include <stdio.h>
@@ -7,6 +7,7 @@
 #include "rpc.h"
 #include "http.h"
 #include "mmio.h"
+#include "settings.h"
 
 enum { HIT_CHECK = 10, HIT_INSTALL, HIT_OK, HIT_RESTART, HIT_STOP, HIT_PAGE_UP, HIT_PAGE_DOWN, HIT_ROW = 100 };
 
@@ -121,12 +122,14 @@ static void draw(int x, int y, int w, int h, int focused) {
   px = x; py = y; pw = w; ph = h; pfocused = focused;
   switch (s->screen) {
     case US_IDLE:
-      message(y + STEP / 2, "Cores from the karabas.uk mirror", look.text);
+      snprintf(b, sizeof(b), "Cores from the %s mirror", upd_mirror_names[set_val[S_MIRROR]]);
+      message(y + STEP / 2, b, look.text);
       message(y + STEP * 3 / 2, "Wi-Fi must be connected", look.copyright);
       page_button(bx, y + 3 * STEP, 220, "Check for updates", 1, focused, HIT_CHECK);
       break;
     case US_CHECK:
-      message(y + STEP / 2, "Asking karabas.uk...", look.text);
+      snprintf(b, sizeof(b), "Asking %s...", upd_mirror_names[s->mirror]);
+      message(y + STEP / 2, b, look.text);
       break;
     case US_ERROR:
       message(y + STEP / 2, s->error ? s->error : "Error", ERROR_COLOR);
@@ -190,7 +193,11 @@ static void draw(int x, int y, int w, int h, int focused) {
 
 static void show(void) {}
 static void hide(void) { us_leave(); }
-static void open(void) { if (us_state()->screen == US_IDLE || us_state()->screen == US_ERROR) us_check(); }
+// a list of another mirror than the one chosen now (Setup > System > Update mirror): asked again
+static void open(void) {
+  const us_t *s = us_state();
+  if (s->screen == US_IDLE || s->screen == US_ERROR || (s->screen == US_LIST && s->mirror_set != set_val[S_MIRROR])) us_check();
+}
 
 static void list_key(uint8_t key, int enter) {
   us_t *s = (us_t *) us_state();
@@ -249,7 +256,7 @@ static const char *hint(void) {
     case US_LIST: {
       if (s->row < 0 || s->row >= s->n) {
         if (s->fw_manual) snprintf(b, sizeof(b), "Firmware %s: update it once by kgff or BOOTSEL", s->fw_have);
-        else snprintf(b, sizeof(b), "Firmware %s, latest %s", s->fw_have, s->fw_new[0] ? s->fw_new : "?");
+        else snprintf(b, sizeof(b), "Firmware %s, latest %s, %s", s->fw_have, s->fw_new[0] ? s->fw_new : "?", upd_mirror_names[s->mirror]);
         return b;
       }
       const upd_entry_t *e = &s->e[s->row];

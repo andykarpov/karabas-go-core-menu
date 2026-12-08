@@ -23,6 +23,7 @@
 #include "rpc.h"
 #include "esp.h"
 #include "mmio.h"
+#include "settings.h"
 
 enum { RPC_UPDATE = 5 };
 enum { U_BEGIN = 0, U_WRITE = 1, U_COMMIT = 2, U_ABORT = 3, U_FW_BEGIN = 4, U_FW_APPLY = 5 };
@@ -46,7 +47,23 @@ static int tries, write_failed;
 static char backup[32];               // backup_YYYY-MM-DD_HH-MM-SS of this run
 static uint32_t t_speed, speed_from;
 static int installed_any;             // cores written since the core list was read
-static const char *host;              // UPD_HOST, or UPD_HOST_DIRECT after the CDN failed the index
+
+// The mirrors: the same files under UPD_PATH (karabas-go-promo tools/sync.py), plain HTTP. Only the
+// chosen one is asked (user 2026-12-08: no other mirror behind the user's back), its hosts in this
+// order; the files come from the host that gave the index (its sha256 is of its files)
+const char *const upd_mirror_names[UPD_MIRRORS] = { "karabas.uk", "Mirror 1" };
+typedef struct { uint8_t mirror; uint16_t port; const char *host; } host_t;
+static const host_t hosts[] = {
+  { 0, 80, "dl.karabas.uk" },                  // through the Cloudflare CDN (~20 ms instead of ~250 to the server in the US)
+  { 0, 80, "karabas.uk" },                     // the server itself: when the CDN does not answer
+  { 1, 8095, "sentinelprime.crazedns.ru" },
+};
+#define HOSTS ((int) (sizeof(hosts) / sizeof(hosts[0])))
+static uint8_t order[HOSTS];          // the hosts of the chosen mirror, in the order they are asked
+static int hosts_n;
+static int host_try;                  // the one of order[] asked / that gave the index
+static const host_t *host;
+
 
 const us_t *us_state(void) { return &us; }
 
@@ -239,6 +256,24 @@ int us_selected(uint32_t *bytes) {
   return n;
 }
 
+static void index_get(void) {
+  host = &hosts[order[host_try]];
+  us.mirror = host->mirror;
+  index_n = 0; index_cut = 0;
+  http_get(host->host, host->port, UPD_PATH "index.txt", 0, index_sink);
+}
+
+// the next host for the index after this one failed; 0: none left
+static int index_next(void) {
+  if (host_try + 1 >= hosts_n) return 0;
+  dbg_puts("update: ");
+  dbg_puts(host->host);
+  dbg_puts(" failed, the next host\n");
+  host_try++;
+  index_get();
+  return 1;
+}
+
 void us_check(void) {
   uint8_t buf[16];
   uint16_t n;
@@ -255,11 +290,16 @@ void us_check(void) {
     // the mirror, so the row says to update it once by kgff or BOOTSEL
     us.fw_slots = us.fw_service && n >= 14 && (buf[13] & 3) == 3;
   }
-  index_n = 0; index_cut = 0;
+  // the chosen mirror (as edited in Setup: tried before Save)
+  int m = set_val[S_MIRROR], k = 0;
+  if (m < 0 || m >= UPD_MIRRORS) m = 0;
+  us.mirror_set = m;
+  for (int i = 0; i < HOSTS; i++) if (hosts[i].mirror == m) order[k++] = (uint8_t) i;
+  hosts_n = k;
+  host_try = 0;
   phase = P_INDEX;
-  host = UPD_HOST;
   esp_own(1);
-  http_get(host, UPD_PATH "index.txt", 0, index_sink);
+  index_get();
 }
 
 // ---- the install ----
@@ -305,7 +345,7 @@ static void file_get(void) {
   // ?v=: a new build is a new URL for the cache of the CDN (the file name stays the same)
   char path[80];
   snprintf(path, sizeof(path), UPD_PATH "%s?v=%.8s", us.e[us.cur].file, us.e[us.cur].sha);
-  http_get(host, path, received, file_sink);
+  http_get(host->host, host->port, path, received, file_sink);
 }
 
 static void entry_error(const char *why) {
@@ -451,17 +491,14 @@ int us_tick(void) {
   int st = http_poll();
   if (phase == P_INDEX) {
     if (st == HTTP_ERROR) {
-      if (strcmp(host, UPD_HOST_DIRECT) != 0) {   // the CDN: the server itself then
-        dbg_puts("update: the CDN failed, the server directly\n");
-        host = UPD_HOST_DIRECT;
-        index_n = 0; index_cut = 0;
-        http_get(host, UPD_PATH "index.txt", 0, index_sink);
-        return 0;
-      }
+      if (index_next()) return 1;   // the server behind the CDN
       fail(http_error());
       return 1;
     }
     if (st != HTTP_DONE) return 0;
+    // not an index (a page of a captive portal): the next host of the mirror too
+    int bad = index_cut || index_n < 40 || strncmp(index_buf, "# karabas.uk core mirror", 24) != 0;
+    if (bad && index_next()) return 1;
     phase = P_NONE;
     if (index_cut) { fail("The list is too long: update the menu"); return 1; }
     if (index_n < 40 || strncmp(index_buf, "# karabas.uk core mirror", 24) != 0) { fail("Bad list from the server"); return 1; }

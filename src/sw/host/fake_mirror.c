@@ -1,5 +1,6 @@
 // A fake ESP8266 for the host builds (host.c, test_http.c): AT 1.7.6 in the passive receive mode as
-// seen on the bench (2026-12-04), karabas.uk:80 serving the files of a directory as /dl/cores/<file>,
+// seen on the bench (2026-12-04), karabas.uk:80 (dl. too) and Mirror 1 (port 8095) serving the files
+// of a directory as /dl/cores/<file> (FAKE_CDN_DOWN, FAKE_MIRROR1_DOWN: that host does not connect),
 // the data in random pieces with +IPD / CLOSED lines between the replies.
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +21,7 @@ static uint32_t resp_n, resp_at;        // resp_at: handed to the CPU so far
 static int connected, closed_said, send_left;
 static char reqbuf[512];
 static int req_n;
+static char host_hdr[80];                // the Host: the request must have (the host, :port if not 80)
 
 static void say(const void *d, uint32_t n) {
   if (out_n - out_at + n > sizeof(out)) { printf("fake ESP: output overflow\n"); exit(1); }
@@ -54,6 +56,7 @@ static void serve(void) {
   char *r = strstr(reqbuf, "Range: bytes=");
   if (r) from = strtoul(r + 13, 0, 10);
   uint32_t n = 0;
+  if (!strstr(reqbuf, host_hdr)) { printf("fake ESP: the request has no%s", host_hdr); exit(1); }
   uint8_t *f = !strncmp(path, "/dl/cores/", 10) ? fake_mirror_read(path + 10, &n) : 0;
   char h[512];
   int hl;
@@ -84,8 +87,25 @@ int fake_mirror_at(const char *c) {
   if (!strcmp(c, "AT+CIPRECVMODE=1") || !strcmp(c, "AT")) { says("\r\nOK\r\n"); return 1; }
   if (!strncmp(c, "AT+UART_CUR=", 12)) { says("\r\nOK\r\n"); baud = atoi(c + 12); return 1; }
   if (!strcmp(c, "AT+CIPCLOSE")) { says(connected ? "CLOSED\r\n\r\nOK\r\n" : "\r\nERROR\r\n"); connected = 0; return 1; }
-  if (!strncmp(c, "AT+CIPSTART=\"TCP\",\"dl.karabas.uk\",80", 37) && getenv("FAKE_CDN_DOWN")) { says("\r\nERROR\r\nCLOSED\r\n"); return 1; }
-  if (!strncmp(c, "AT+CIPSTART=\"TCP\",\"karabas.uk\",80", 34) || !strncmp(c, "AT+CIPSTART=\"TCP\",\"dl.karabas.uk\",80", 37)) { if (fake_mirror_clock) *fake_mirror_clock += 8000; connected = 1; says("CONNECT\r\n\r\nOK\r\n"); return 1; }
+  if (!strncmp(c, "AT+CIPSTART=", 12)) {
+    static const struct { const char *cmd, *host, *down; } srv[] = {
+      { "AT+CIPSTART=\"TCP\",\"karabas.uk\",80", "karabas.uk", 0 },
+      { "AT+CIPSTART=\"TCP\",\"dl.karabas.uk\",80", "dl.karabas.uk", "FAKE_CDN_DOWN" },
+      { "AT+CIPSTART=\"TCP\",\"sentinelprime.crazedns.ru\",8095", "sentinelprime.crazedns.ru:8095", "FAKE_MIRROR1_DOWN" },
+    };
+    for (unsigned i = 0; i < sizeof(srv) / sizeof(srv[0]); i++) {
+      if (strcmp(c, srv[i].cmd)) continue;
+      if (srv[i].down && getenv(srv[i].down)) { says("\r\nERROR\r\nCLOSED\r\n"); return 1; }
+      if (fake_mirror_clock) *fake_mirror_clock += 8000;
+      snprintf(host_hdr, sizeof(host_hdr), "\r\nHost: %s\r\n", srv[i].host);
+      connected = 1;
+      says("CONNECT\r\n\r\nOK\r\n");
+      return 1;
+    }
+    printf("fake ESP: no such server: %s\n", c);
+    says("\r\nERROR\r\nCLOSED\r\n");
+    return 1;
+  }
   if (!strncmp(c, "AT+CIPSEND=", 11)) { send_left = atoi(c + 11); req_n = 0; says("\r\nOK\r\n> "); return 1; }
   if (!strncmp(c, "AT+CIPRECVDATA=", 15)) {
     uint32_t max = (uint32_t) atoi(c + 15), left = resp_n - resp_at;

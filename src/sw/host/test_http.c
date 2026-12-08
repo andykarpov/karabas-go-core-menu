@@ -44,13 +44,16 @@ static uint8_t *got;
 static uint32_t got_n;
 static void sink(const uint8_t *d, uint32_t n) { memcpy(got + got_n, d, n); got_n += n; }
 
+static const char *srv_host = "karabas.uk";
+static int srv_port = 80;
+
 static int download(const char *name, uint32_t from, uint32_t cap) {
   char path[128];
   snprintf(path, sizeof(path), "/dl/cores/%s", name);
   free(got);
   got = malloc(cap + 1);
   got_n = 0;
-  http_get("karabas.uk", path, from, sink);
+  http_get(srv_host, srv_port, path, from, sink);
   int st;
   for (long i = 0; (st = http_poll()) == HTTP_BUSY; i++) {
     now_ms++;
@@ -122,6 +125,11 @@ int main(int argc, char **argv) {
   }
   if (!files) { printf("no .kg of the index in %s\n", fake_mirror_dir); errors++; }
   if (download("nothere.kg", 0, 100) != HTTP_ERROR || http_status() != 404) { printf("404 not reported\n"); errors++; }
+  // Mirror 1: another port (Host: with it), the index and a range of it
+  srv_host = "sentinelprime.crazedns.ru"; srv_port = 8095;
+  if (download("index.txt", 0, 1 << 20) != HTTP_DONE || got_n != n) { printf("Mirror 1 index.txt: %s\n", http_error()); errors++; }
+  else if (download("index.txt", 100, 1 << 20) != HTTP_DONE || http_status() != 206 || got_n != n - 100) { printf("Mirror 1 range: %d\n", http_status()); errors++; }
+  else printf("Mirror 1 (port 8095): index.txt and a range ok\n");
   printf("test_http: %d errors\n", errors);
   return errors != 0;
 }
