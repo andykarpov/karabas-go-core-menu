@@ -145,12 +145,51 @@ static void pump(void) {
   }
 }
 
+const char *http_url_parse(const char *url, const char *path_def, char *host, int *port, char *path) {
+  const char *p = url;
+  while (*p == ' ') p++;
+  if (!*p) return "No address";
+  if (!strncasecmp(p, "https://", 8)) return "HTTPS is not supported: use http://";
+  if (!strncasecmp(p, "http://", 7)) p += 7;
+  else if (strstr(p, "://")) return "Only http:// addresses";
+  int n = 0;
+  while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '.' || *p == '-') {
+    if (n >= HTTP_HOST_MAX) return "The host name is too long";
+    host[n++] = *p++;
+  }
+  host[n] = 0;
+  if (!n) return "No host name";
+  *port = 80;
+  if (*p == ':') {
+    p++;
+    long v = 0;
+    int d = 0;
+    while (*p >= '0' && *p <= '9' && d < 6) { v = v * 10 + (*p++ - '0'); d++; }
+    if (!d || v < 1 || v > 65535) return "Bad port";
+    *port = (int) v;
+  }
+  const char *e = p + strlen(p);
+  while (e > p && e[-1] == ' ') e--;             // the spaces at the end
+  if (e == p || (e == p + 1 && *p == '/')) { p = path_def; e = p + strlen(p); }
+  if (*p != '/') return "Bad address";
+  n = 0;
+  for (; p < e; p++) {
+    if (*p <= ' ' || *p > '~' || *p == '"' || *p == '?' || *p == '#') return "Bad character in the path";
+    if (n >= HTTP_PATH_MAX - 1) return "The path is too long";
+    path[n++] = *p;
+  }
+  if (path[n - 1] != '/') path[n++] = '/';
+  path[n] = 0;
+  return 0;
+}
+
 void http_get(const char *host, int port, const char *path, uint32_t from, http_sink to) {
   req_len = snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s", path, host);
   if (port != 80) req_len += snprintf(req + req_len, sizeof(req) - req_len, ":%d", port);
   req_len += snprintf(req + req_len, sizeof(req) - req_len, "\r\n");
   if (from) req_len += snprintf(req + req_len, sizeof(req) - req_len, "Range: bytes=%lu-\r\n", (unsigned long) from);
   req_len += snprintf(req + req_len, sizeof(req) - req_len, "Connection: close\r\n\r\n");
+  if (req_len >= (int) sizeof(req)) { fail("Bad address"); return; }   // the parts are limited: never
   snprintf(start_cmd, sizeof(start_cmd), "AT+CIPSTART=\"TCP\",\"%s\",%d", host, port);
   sink = to;
   err = 0;

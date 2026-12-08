@@ -7,6 +7,7 @@
 #include "setup.h"
 #include "setup_ui.h"
 #include "update.h"
+#include "http.h"
 #include "esp.h"
 #include "ntp.h"
 #include "settings.h"
@@ -18,7 +19,7 @@
 #include "rpc.h"
 
 enum { T_SYSTEM, T_AUTOLOAD, T_DISPLAY, T_SOUND, T_THEME, T_PAGES, T_CLOCK = T_PAGES, T_WIFI, T_PAD, T_UPDATE, T_SAVE, T_CANCEL, T_COUNT };
-enum { F_TABS, F_PAGE, F_COLOR, F_DIALOG, F_CUSTOM };
+enum { F_TABS, F_PAGE, F_COLOR, F_DIALOG, F_CUSTOM, F_TEXT };   // F_TEXT: the address of the Custom mirror typed
 enum { HIT_TAB = 100, HIT_ROW = 200, HIT_TOGGLE = 300, HIT_LESS = 400, HIT_MORE = 500,
        HIT_CHAN = 600, HIT_SLIDER = 700, HIT_DLG_LEFT = 800, HIT_DLG_RIGHT, HIT_PANEL = 900 };
 
@@ -58,6 +59,7 @@ static int mode_old;             // DLG_MODE: the video mode before the one trie
 static uint32_t mode_t0;         // its start
 static uint32_t color_old;
 static const char *error;
+static char url_edit[64];        // F_TEXT: the address as typed
 static int hover = HIT_NONE;     // under the pointer at the last picture
 
 static const cpage_t *custom_page(void);
@@ -208,6 +210,17 @@ static void draw_color(void) {
   }
 }
 
+// the address of the Custom mirror typed (Update mirror = Custom, Enter)
+static void draw_url(void) {
+  title("System > Update mirror");
+  ramp_t t = gfx_ramp_alpha(look.text), c = gfx_ramp_alpha(look.copyright);
+  gfx_text_left(&f27, PANEL_X + 16, TOP + 40 + ROW_H / 2, "The address of the custom mirror:", t);
+  text_field(PANEL_X + 16, TOP + 40 + ROW_STEP, PANEL_W - 32, url_edit, 0);
+  gfx_text_left(&f27, PANEL_X + 16, TOP + 40 + 2 * ROW_STEP + 16, "http:// only (no https), e.g.", c);
+  gfx_text_left(&f27, PANEL_X + 16, TOP + 40 + 3 * ROW_STEP + 16, "http://83.69.2.63:8095", c);
+  gfx_text_left(&f27, PANEL_X + 16, TOP + 40 + 4 * ROW_STEP + 16, "No path: /dl/cores/", c);
+}
+
 static void draw_dialog(void) {
   int w = 400, h = 160, x = (FB_W - w) / 2, y = (FB_H - h) / 2;
   char t[40], sub[48], *p;
@@ -245,6 +258,8 @@ static void draw_footer(void) {
       break;
     case F_PAGE:
       hint = settings[cur_id()].hint;
+      if (cur_id() == S_MIRROR && set_val[S_MIRROR] == UPD_CUSTOM)
+        hint = set_mirror_url[0] ? set_mirror_url : "Enter: type the address of the mirror";
       keys = "Up/Down: select   Left/Right: change   Esc: back";
       break;
     case F_COLOR:
@@ -253,6 +268,9 @@ static void draw_footer(void) {
       break;
     case F_DIALOG:
       keys = "Left/Right: choose   Enter: OK   Esc: back";
+      break;
+    case F_TEXT:
+      keys = "Enter: OK   Esc: undo   Backspace: delete";
       break;
     case F_CUSTOM:
       hint = custom_page()->hint();
@@ -277,6 +295,7 @@ static void draw(void) {
   if (tab >= T_SAVE) draw_character();   // the picture only where it does not cover the settings
   draw_tabs();
   if (focus == F_COLOR) draw_color();
+  else if (focus == F_TEXT) draw_url();
   else if (tab < T_PAGES) draw_page();
   else if (custom_page()) {
     title(tab_names[tab]);
@@ -379,6 +398,7 @@ static void mode_end(int keep) {
 static void enter_row(void) {
   int id = cur_id();
   if (settings[id].kind == SK_COLOR) { focus = F_COLOR; color_ch = 0; color_old = (uint32_t) set_val[id]; }
+  else if (id == S_MIRROR && set_val[S_MIRROR] == UPD_CUSTOM) { focus = F_TEXT; str_cpy(url_edit, set_mirror_url); }
   else change(1);
 }
 
@@ -432,6 +452,9 @@ static void handle(const keys_t *k) {
       else if (k->enter && dialog_left) { settings_revert(); video_set(set_val[S_VIDEO]); leave(); return; }
       else if (k->enter || k->esc) focus = F_TABS;
       break;
+    case F_TEXT:
+      if (k->esc) focus = F_PAGE;          // the right button
+      break;
   }
   if (!setup_active) return;
   preview();
@@ -450,7 +473,23 @@ void setup_open(void) {
   draw();
 }
 
+// F_TEXT: the address typed; Enter takes it when it is good (empty: none), Esc leaves it as it was
+static void url_key(const key_ev_t *e) {
+  error = 0;
+  if (e->key == K_ESC) focus = F_PAGE;
+  else if (e->key == K_ENTER || e->key == K_KPENTER) {
+    char h[HTTP_HOST_MAX + 1], p[HTTP_PATH_MAX + 1];
+    int port;
+    const char *bad = url_edit[0] ? http_url_parse(url_edit, UPD_PATH, h, &port, p) : 0;
+    if (bad) error = bad;
+    else { str_cpy(set_mirror_url, url_edit); focus = F_PAGE; }
+  } else text_edit(url_edit, sizeof(url_edit) - 1, e);
+  ui_click();
+  draw();
+}
+
 void setup_key(const key_ev_t *e) {
+  if (focus == F_TEXT) { url_key(e); return; }
   if (focus == F_CUSTOM) {
     error = 0;
     if (!custom_page()->key(e)) to_tabs();
@@ -637,6 +676,28 @@ static void draw_field(int x, int w, int focused_page, int i, int y, const char 
     gfx_text_center(&f27, cx + CHAR_W / 2, y + FIELD_H / 2, ch, r);
   }
   gfx_text_left(&f27, fx + fw + 16, y + FIELD_H / 2, hint, gfx_ramp(look.copyright, surf));
+}
+
+#define FIELD_CHAR_W 13
+void text_field(int x, int y, int w, const char *text, int hidden) {
+  int width = (w - 16) / FIELD_CHAR_W;
+  int len = str_len(text), from = len >= width ? len - width + 1 : 0;
+  gfx_round_rect(x - 2, y - 2, w + 4, FIELD_H + 4, 4, gfx_ramp_alpha(look.active));
+  gfx_round_rect(x, y, w, FIELD_H, 4, gfx_ramp_over(look.bg, look.active));
+  for (int i = from; i <= len; i++) {
+    int cx = x + 8 + (i - from) * FIELD_CHAR_W;
+    if (i == len) { gfx_round_rect(cx - 1, y + 3, FIELD_CHAR_W + 2, FIELD_H - 6, 1, gfx_ramp_over(CURSOR_COLOR, look.bg)); break; }
+    char ch[2] = { hidden ? '*' : text[i], 0 };
+    if (ch[0] < 32 || ch[0] >= 127) ch[0] = '?';
+    gfx_text_center(&f27, cx + FIELD_CHAR_W / 2, y + FIELD_H / 2, ch, gfx_ramp_over(look.text, look.bg));
+  }
+}
+
+int text_edit(char *text, int max, const key_ev_t *e) {
+  int len = str_len(text);
+  if (e->key == K_BKSP) { if (len) text[len - 1] = 0; return 1; }
+  if (e->ch >= ' ' && e->ch < 127 && len < max) { text[len] = e->ch; text[len + 1] = 0; return 1; }
+  return 0;
 }
 
 void page_button(int x, int y, int w, const char *label, int focused, int focused_page, int id) {

@@ -82,6 +82,8 @@ int32_t set_val[S_COUNT];
 static int32_t saved[S_COUNT];
 char set_core[33];
 static char saved_core[33];
+char set_mirror_url[64];
+static char saved_url[64];
 static int core_sel;             // in cores[]: ncores = the core of karabas.ini that is not on the card
 static uint8_t buf[RPC_MAX];
 
@@ -209,8 +211,21 @@ void settings_read(void) {
     else if (s->kind == SK_CHOICE && s->ini_names) { for (int i = 0; i < s->n; i++) if (str_ieq(v, s->names[i])) set_val[id] = i; }
     else if (s->kind == SK_CHOICE && parse_uint(v, &n) && n >= s->base && n - s->base < s->n) set_val[id] = n - s->base;
   }
+  // [update] url alone: up to 63 chars (the others are cut at 39)
+  {
+    static const char req[] = "0\0update\0url";
+    uint16_t n;
+    set_mirror_url[0] = 0;
+    if (id >= 0 && rpc_call(RPC_CFG, 0, req, sizeof(req), buf, sizeof(buf), &n, 2000) == RPC_OK && n >= 2 && buf[0]) {
+      int i = 0;
+      while (i + 1 < n && buf[1 + i] && i < (int) sizeof(set_mirror_url) - 1) { set_mirror_url[i] = (char) buf[1 + i]; i++; }
+      set_mirror_url[i] = 0;
+      trim(set_mirror_url);
+    }
+  }
   for (int id = 0; id < S_COUNT; id++) saved[id] = set_val[id];
   str_cpy(saved_core, set_core);
+  str_cpy(saved_url, set_mirror_url);
   core_find();
   settings_look();
 }
@@ -225,12 +240,13 @@ void settings_look(void) {
 
 int settings_differ(void) {
   for (int id = 0; id < S_COUNT; id++) if (set_val[id] != saved[id]) return 1;
-  return !str_eq(set_core, saved_core);
+  return !str_eq(set_core, saved_core) || !str_eq(set_mirror_url, saved_url);
 }
 
 void settings_revert(void) {
   for (int id = 0; id < S_COUNT; id++) set_val[id] = saved[id];
   str_cpy(set_core, saved_core);
+  str_cpy(set_mirror_url, saved_url);
   core_find();
   settings_look();
 }
@@ -267,6 +283,13 @@ static int save_ids(const uint8_t *ids, int n) {
 }
 
 int settings_save(void) {
+  if (!str_eq(set_mirror_url, saved_url)) {
+    char req[96], *p = req;
+    uint16_t rn;
+    p = str_cpy(p, "0") + 1; p = str_cpy(p, "update") + 1; p = str_cpy(p, "url") + 1; p = str_cpy(p, set_mirror_url) + 1;
+    if (rpc_call(RPC_CFG, 1, req, (uint16_t) (p - req), buf, sizeof(buf), &rn, 3000) != RPC_OK) return 0;
+    str_cpy(saved_url, set_mirror_url);
+  }
   uint8_t ids[S_COUNT];
   int n = 0;
   for (int id = 0; id < S_COUNT; id++) if (settings[id].section && changed(id)) ids[n++] = (uint8_t) id;

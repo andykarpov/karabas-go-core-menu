@@ -31,6 +31,7 @@ typedef struct {
 extern const setting_t settings[S_COUNT];
 extern int32_t set_val[S_COUNT];       // as edited
 extern char set_core[33];              // [autoload] core: the id
+extern char set_mirror_url[64];        // [update] url: the address of the Custom mirror (its own GET / SET: longer than the others)
 extern const uint8_t settings_mx_ids[]; // the rows of System > Matrix effects
 extern const int settings_mx_len;
 

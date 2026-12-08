@@ -259,6 +259,7 @@ static void keys(const char *s) {   // a script: u d l r e x(esc) t(tab) b(bksp)
 }
 
 static void type(const char *s) { for (; *s; s++) { key_ev_t e = { 0 }; e.key = 0x04; e.ch = *s; browser_key(&e); } }
+static void stype(const char *s) { for (; *s; s++) { key_ev_t e = { 0 }; e.key = 0x04; e.ch = *s; setup_key(&e); } }   // into Setup
 
 static void stuck(int sig) {   // a hang: where (addr2line on the addresses)
   void *bt[16];
@@ -372,6 +373,16 @@ int main(int argc, char **argv) {
   keys("r");                                     dump("13_matrix_changed");
   keys("xxx");                                   dump("14_dialog");
   keys("le");                                    dump("15_back_dropped");
+  // Update mirror = Custom: the address typed (https refused), then the hint shows it; dropped after
+  keys("se" "ddddddd" "l");                      dump("15a_mirror_custom");
+  keys("e");                                     dump("15b_mirror_url_empty");
+  stype("https://83.69.2.63:8095"); keys("e");   dump("15c_mirror_url_https");
+  for (int i = 0; i < 40; i++) keys("b");
+  stype("http://83.69.2.63:8095");               dump("15d_mirror_url_typed");
+  keys("e");                                     dump("15e_mirror_url_set");
+  if (strcmp(set_mirror_url, "http://83.69.2.63:8095") || set_val[S_MIRROR] != UPD_CUSTOM) printf("BAD: the custom mirror not taken\n");
+  keys("x" "x" "le");
+  if (set_mirror_url[0] || set_val[S_MIRROR] != 0) printf("BAD: the custom mirror not dropped\n");
   // the mouse: a hover on Autoload, a hovered row
   keys("s");
   ptr.visible = 1; ptr.x = 80; ptr.y = 88 + (scr_h == 480 ? 32 : 40) + 10; setup_mouse(M_MOVED); dump("16_hover_tab");
@@ -468,6 +479,19 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
     if (us_state()->screen != US_ERROR) printf("BAD: the CDN down, but no error\n");
     unsetenv("FAKE_CDN_DOWN");
+    // Custom: the address typed, its own path (no slash at the end); then none typed
+    set_val[S_MIRROR] = UPD_CUSTOM;
+    strcpy(set_mirror_url, "83.69.2.63:8095/dl/cores");
+    us_check();
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    ((us_t *) us_state())->row = -1;
+    setup_draw_now();                            dump("39c_updates_custom_list");
+    if (us_state()->screen != US_LIST || us_state()->mirror != UPD_CUSTOM) printf("BAD: no list of the custom mirror\n");
+    strcpy(set_mirror_url, "");
+    us_check();
+    setup_draw_now();                            dump("39d_updates_custom_none");
+    if (us_state()->screen != US_ERROR) printf("BAD: Custom without an address, but no error\n");
+    set_val[S_MIRROR] = 0;
     keys("x" "u");
   }
   // Save: the changed values in one SET, then SAVE
