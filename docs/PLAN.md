@@ -316,17 +316,16 @@ kgff (xdemax/kgff, the desktop flasher) does from a PC.
   Rule SSL Flexible (to the server on port 80), Always Use HTTPS off; Cache Rules: URI Path ends
   with `.kg` cached a month, the query string in the key; `index.txt` bypassed. nginx: `dl.karabas.uk`
   in the server_name of port 80. The menu asks `<file>.kg?v=<first 8 of its sha256>`: a new build is
-  a new URL, no purge after a sync. The index from karabas.uk directly when the CDN fails, the
-  downloads then too. 69 KB/s on the bench (gigatron.kg 2.1 MB, ~30 s; RPC WRITE 9 %). The install
+  a new URL, no purge after a sync. (Until boot.kg 26120818 the index came from karabas.uk directly
+  when the CDN failed: dropped 2026-12-08, user: only the chosen host.) 69 KB/s on the bench (gigatron.kg 2.1 MB, ~30 s; RPC WRITE 9 %). The install
   screen shows the line speed, the share of RPC WRITE and of the waits, the empty asks.
 - The mirrors (user 2026-12-08, frames approved): Setup > System > Update mirror, karabas.ini `[update] mirror` = the
-  number (0 karabas.uk, the default: the CDN, then the server; 1 Mirror 1 =
+  number (0 karabas.uk, the default: `dl.karabas.uk` through the CDN only; 1 Mirror 1 =
   `http://sentinelprime.crazedns.ru:8095/dl/cores/`, plain HTTP on 8095 despite the https link,
   `Server: karabas-mirror/1.0`, the same index and files, Range). The table of hosts is in
-  `update.c` (a new mirror goes last: the number of the ini stays). Only the chosen one is asked
-  (user: no other mirror instead of it); karabas.uk has two hosts, the CDN, then the server (a
-  failed connect, an error, or a reply that is not an index); the files come from the host that
-  gave the index. The check, the hint of the Install button name the mirror; a list of
+  `update.c`, one host a mirror (a new mirror goes last: the number of the ini stays). Only the
+  chosen one is asked, nothing else when it fails (user: what is chosen is used, no automatic
+  choice; not even karabas.uk behind its CDN). The check, the hint of the Install button name the mirror; a list of
   another mirror than the one chosen now is asked again when the page is opened. A mirror gives
   the index and the hashes: it is trusted as karabas.uk is (`boot.kg`, the firmware too).
 - The ticks (user, as kgff of xdemax): all cores on; a core turned off is not kept up to date

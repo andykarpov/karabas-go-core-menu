@@ -1,6 +1,7 @@
 // A fake ESP8266 for the host builds (host.c, test_http.c): AT 1.7.6 in the passive receive mode as
 // seen on the bench (2026-12-04), karabas.uk:80 (dl. too) and Mirror 1 (port 8095) serving the files
-// of a directory as /dl/cores/<file> (FAKE_CDN_DOWN, FAKE_MIRROR1_DOWN: that host does not connect),
+// of a directory as /dl/cores/<file> (FAKE_CDN_DOWN, FAKE_MIRROR1_DOWN: that host does not connect; karabas.uk itself is
+// kept for test_http),
 // the data in random pieces with +IPD / CLOSED lines between the replies.
 #include <stdio.h>
 #include <stdlib.h>
