@@ -93,6 +93,7 @@ int fake_mirror_at(const char *c) {
       { "AT+CIPSTART=\"TCP\",\"karabas.uk\",80", "karabas.uk", 0 },
       { "AT+CIPSTART=\"TCP\",\"dl.karabas.uk\",80", "dl.karabas.uk", "FAKE_CDN_DOWN" },
       { "AT+CIPSTART=\"TCP\",\"sentinelprime.crazedns.ru\",8095", "sentinelprime.crazedns.ru:8095", "FAKE_MIRROR1_DOWN" },
+      { "AT+CIPSTART=\"TCP\",\"83.69.2.63\",8095", "83.69.2.63:8095", 0 },
     };
     for (unsigned i = 0; i < sizeof(srv) / sizeof(srv[0]); i++) {
       if (strcmp(c, srv[i].cmd)) continue;

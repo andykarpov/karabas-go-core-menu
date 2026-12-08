@@ -8,7 +8,7 @@
 #define UPD_MAX 128
 // the mirrors (Setup > System > Update mirror, karabas.ini [update] mirror = the number; only the
 // chosen one is asked): their names for the setting; the hosts are in update.c. A new mirror goes last (the number of the ini stays)
-#define UPD_MIRRORS 2
+#define UPD_MIRRORS 3
 extern const char *const upd_mirror_names[UPD_MIRRORS];
 #define UPD_PATH "/dl/cores/"
 

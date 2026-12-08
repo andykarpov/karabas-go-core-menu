@@ -130,6 +130,9 @@ int main(int argc, char **argv) {
   if (download("index.txt", 0, 1 << 20) != HTTP_DONE || got_n != n) { printf("Mirror 1 index.txt: %s\n", http_error()); errors++; }
   else if (download("index.txt", 100, 1 << 20) != HTTP_DONE || http_status() != 206 || got_n != n - 100) { printf("Mirror 1 range: %d\n", http_status()); errors++; }
   else printf("Mirror 1 (port 8095): index.txt and a range ok\n");
+  srv_host = "83.69.2.63";
+  if (download("index.txt", 0, 1 << 20) != HTTP_DONE || got_n != n) { printf("Mirror 2 index.txt: %s\n", http_error()); errors++; }
+  else printf("Mirror 2 (an IP, port 8095): index.txt ok\n");
   printf("test_http: %d errors\n", errors);
   return errors != 0;
 }
