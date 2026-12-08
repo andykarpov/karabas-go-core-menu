@@ -12,6 +12,7 @@ enum {
   S_SOUND, S_CLICK,
   S_THEME, S_C_BG, S_C_GRADIENT, S_C_BUTTON, S_C_ACTIVE, S_C_TEXT, S_C_TEXT_ACTIVE, S_C_COPYRIGHT,
   S_TZ,                          // [setup] tz, minutes (the Clock page)
+  S_MIRROR,                      // [update] mirror: the number of the mirror of Setup > Updates (update.h)
   S_COUNT
 };
 enum { SK_BOOL, SK_CHOICE, SK_COLOR, SK_PAGE, SK_OTHER };

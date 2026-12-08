@@ -1,7 +1,7 @@
 // HTTP GET over the ESP8266 (http.h).
 //
 // The AT steps (checked on AT 1.7.6.0 of the bench, 2026-12-04): AT+CIPRECVMODE=1 (passive: the
-// module keeps the data until it is asked; not saved in its flash), AT+CIPSTART="TCP",<host>,80
+// module keeps the data until it is asked; not saved in its flash), AT+CIPSTART="TCP",<host>,<port>
 // (CONNECT, OK; ~8 s, the name lookup), AT+CIPSEND=<n> (OK, then "> " without a line end), the
 // request, "SEND OK". Then AT+CIPRECVDATA=<max> again and again: "+CIPRECVDATA,<len>:" and len raw
 // bytes, then OK. "+IPD,<n>" lines (data waiting) and "CLOSED" (the server closed: what it sent can
@@ -22,13 +22,10 @@ enum { S_IDLE, S_MODE, S_CLOSE0, S_START, S_PROMPT, S_SENT, S_RECV, S_CLOSE, S_D
 #define START_MS 25000           // a connect takes ~8 s (the DNS of the module)
 #define STALL_MS 20000           // no data for this long: the download stops
 #define RETRY_MS 20              // asked again after an ERROR of CIPRECVDATA (no data yet), or at once on +IPD
-#ifndef HTTP_PORT
-#define HTTP_PORT 80             // a test build may give another (update.h)
-#endif
 
 static uint8_t step = S_IDLE;
 static const char *err;
-static char req[200];
+static char req[256];
 static int req_len;
 static char start_cmd[80];
 static http_sink sink;
@@ -148,11 +145,13 @@ static void pump(void) {
   }
 }
 
-void http_get(const char *host, const char *path, uint32_t from, http_sink to) {
-  req_len = snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s\r\n", path, host);
+void http_get(const char *host, int port, const char *path, uint32_t from, http_sink to) {
+  req_len = snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s", path, host);
+  if (port != 80) req_len += snprintf(req + req_len, sizeof(req) - req_len, ":%d", port);
+  req_len += snprintf(req + req_len, sizeof(req) - req_len, "\r\n");
   if (from) req_len += snprintf(req + req_len, sizeof(req) - req_len, "Range: bytes=%lu-\r\n", (unsigned long) from);
   req_len += snprintf(req + req_len, sizeof(req) - req_len, "Connection: close\r\n\r\n");
-  snprintf(start_cmd, sizeof(start_cmd), "AT+CIPSTART=\"TCP\",\"%s\",%d", host, HTTP_PORT);
+  snprintf(start_cmd, sizeof(start_cmd), "AT+CIPSTART=\"TCP\",\"%s\",%d", host, port);
   sink = to;
   err = 0;
   hdr_n = 0; in_body = 0; status = 0; length = 0; got = 0; has_length = 0;

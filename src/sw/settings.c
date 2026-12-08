@@ -4,6 +4,7 @@
 #include "rpc.h"
 #include "mmio.h"
 #include "cores.h"
+#include "update.h"
 
 static const char *const core_sorts[] = { "Name", "File name", "Order" };
 static const char *const core_sort_keys[] = { "name", "file", "order" };
@@ -58,6 +59,7 @@ const setting_t settings[S_COUNT] = {
   K("Active text",    "The text of the chosen button",  "color_text_active", 0x000000),
   K("Footer text",    "The build, page and autoload",   "color_copyright", 0x8288b8),
   { "Time zone",      "",                               "setup", "tz", SK_OTHER, 0, 0, 0, 0, 0 },
+  { "Update mirror",  "Where Updates gets the cores",   "update", "mirror", SK_CHOICE, UPD_MIRRORS, upd_mirror_names, 0, 0, 0 },
 };
 
 const uint8_t settings_mx_ids[] = { S_MX_HOURS, S_MX_MINUTES, S_MX_SECONDS, S_MX_SECONDS_COLOR, S_MX_STYLE, S_MX_COLORS, S_MX_DECAY, S_MX_PEAK };

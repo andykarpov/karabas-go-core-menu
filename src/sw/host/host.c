@@ -432,6 +432,29 @@ int main(int argc, char **argv) {
     keys("e");
     for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
     setup_draw_now();                            dump("36_updates_error");
+    // Mirror 1 chosen (Setup > System > Update mirror): asked, its list; then it does not connect:
+    // an error, karabas.uk is not asked instead
+    fake_mirror_dir = getenv("HOST_MIRROR");
+    set_val[S_MIRROR] = 1;
+    keys("e");                                   dump("37_updates_mirror1_check");
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    ((us_t *) us_state())->row = -1;
+    setup_draw_now();                            dump("38_updates_mirror1_list");
+    if (us_state()->screen != US_LIST || us_state()->mirror != 1) printf("BAD: no list of Mirror 1\n");
+    // another mirror chosen while the list is kept: the page asks again when it is opened
+    set_val[S_MIRROR] = 0;
+    keys("x" "e");
+    if (us_state()->screen != US_CHECK) printf("BAD: the list of Mirror 1 kept after karabas.uk was chosen\n");
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    set_val[S_MIRROR] = 1;
+    setenv("FAKE_MIRROR1_DOWN", "1", 1);
+    us_check();
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    ((us_t *) us_state())->row = -1;
+    setup_draw_now();                            dump("39_updates_mirror1_down");
+    if (us_state()->screen != US_ERROR || us_state()->mirror != 1) printf("BAD: Mirror 1 down, but no error\n");
+    unsetenv("FAKE_MIRROR1_DOWN");
+    set_val[S_MIRROR] = 0;
     keys("x" "u");
   }
   // Save: the changed values in one SET, then SAVE
