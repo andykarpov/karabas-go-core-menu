@@ -32,7 +32,7 @@ typedef struct {
   int n;                         // entries of this board
   int row;                       // the cursor of the list (-1: the Install button)
   char fw_have[9], fw_new[16];   // the firmware build of the board, the latest release (tag)
-  int mirror;                    // the mirror asked (US_CHECK) or that gave the list (an index of upd_mirror_names)
+  int mirror;                    // the mirror asked / that gave the list (an index of upd_mirror_names)
   int mirror_set;                // the one chosen in Setup at the check: another chosen since = check again
   int fw_service;                // the firmware has RPC UPDATE
   int fw_slots;                  // ... and the slots of layout 2: it installs a firmware (SYS INFO flags 0, 1)

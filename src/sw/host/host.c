@@ -455,6 +455,12 @@ int main(int argc, char **argv) {
     if (us_state()->screen != US_ERROR || us_state()->mirror != 1) printf("BAD: Mirror 1 down, but no error\n");
     unsetenv("FAKE_MIRROR1_DOWN");
     set_val[S_MIRROR] = 0;
+    // karabas.uk chosen, its CDN does not connect: an error too (karabas.uk itself is not asked)
+    setenv("FAKE_CDN_DOWN", "1", 1);
+    us_check();
+    for (int i = 0; i < 2000000 && us_state()->screen == US_CHECK; i++) setup_tick();
+    if (us_state()->screen != US_ERROR) printf("BAD: the CDN down, but no error\n");
+    unsetenv("FAKE_CDN_DOWN");
     keys("x" "u");
   }
   // Save: the changed values in one SET, then SAVE
