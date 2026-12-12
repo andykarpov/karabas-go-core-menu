@@ -23,6 +23,7 @@ static int connected, closed_said, send_left;
 static char reqbuf[512];
 static int req_n;
 static char host_hdr[80];                // the Host: the request must have (the host, :port if not 80)
+static int cdn;                          // dl.karabas.uk: the long head of Cloudflare (683..733 bytes seen 2026-12-12)
 
 static void say(const void *d, uint32_t n) {
   if (out_n - out_at + n > sizeof(out)) { printf("fake ESP: output overflow\n"); exit(1); }
@@ -59,18 +60,24 @@ static void serve(void) {
   uint32_t n = 0;
   if (!strstr(reqbuf, host_hdr)) { printf("fake ESP: the request has no%s", host_hdr); exit(1); }
   uint8_t *f = !strncmp(path, "/dl/cores/", 10) ? fake_mirror_read(path + 10, &n) : 0;
-  char h[512];
+  char h[2048], cf[1280] = "";
   int hl;
   free(resp);
+  if (cdn) { // the headers of Cloudflare, Report-To made longer (its URL varies): the head > 1 KB
+    int k = snprintf(cf, sizeof(cf), "Server: cloudflare\r\nNel: {\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}\r\n"
+                     "Report-To: {\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=");
+    for (int i = 0; i < 600; i++) cf[k++] = "abcdefghijklmnopqrstuvwxyz0123456789%"[rnd() % 37];
+    snprintf(cf + k, sizeof(cf) - k, "\"}]}\r\nCF-RAY: a68d84b57987c2b4-VIE\r\nalt-svc: h3=\":443\"; ma=86400\r\n");
+  }
   if (!f) {
     hl = snprintf(h, sizeof(h), "HTTP/1.1 404 Not Found\r\nServer: nginx\r\nContent-Length: 9\r\nConnection: close\r\n\r\nNot found");
     resp = malloc(hl); memcpy(resp, h, hl); resp_n = hl;
   } else {
     if (from > n) from = n;
     if (r) hl = snprintf(h, sizeof(h), "HTTP/1.1 206 Partial Content\r\nServer: nginx/1.18.0 (Ubuntu)\r\nContent-Type: application/octet-stream\r\n"
-                         "Content-Length: %lu\r\nContent-Range: bytes %lu-%lu/%lu\r\nConnection: close\r\n\r\n",
-                         (unsigned long) (n - from), from, (unsigned long) n - 1, (unsigned long) n);
-    else hl = snprintf(h, sizeof(h), "HTTP/1.1 200 OK\r\nServer: nginx/1.18.0 (Ubuntu)\r\nContent-Length: %lu\r\nConnection: close\r\n\r\n", (unsigned long) n);
+                         "Content-Length: %lu\r\nContent-Range: bytes %lu-%lu/%lu\r\n%sConnection: close\r\n\r\n",
+                         (unsigned long) (n - from), from, (unsigned long) n - 1, (unsigned long) n, cf);
+    else hl = snprintf(h, sizeof(h), "HTTP/1.1 200 OK\r\nServer: nginx/1.18.0 (Ubuntu)\r\nContent-Length: %lu\r\n%sConnection: close\r\n\r\n", (unsigned long) n, cf);
     resp = malloc(hl + n - from);
     memcpy(resp, h, hl);
     memcpy(resp + hl, f + from, n - from);
@@ -100,6 +107,7 @@ int fake_mirror_at(const char *c) {
       if (srv[i].down && getenv(srv[i].down)) { says("\r\nERROR\r\nCLOSED\r\n"); return 1; }
       if (fake_mirror_clock) *fake_mirror_clock += 8000;
       snprintf(host_hdr, sizeof(host_hdr), "\r\nHost: %s\r\n", srv[i].host);
+      cdn = !strcmp(srv[i].host, "dl.karabas.uk");
       connected = 1;
       says("CONNECT\r\n\r\nOK\r\n");
       return 1;

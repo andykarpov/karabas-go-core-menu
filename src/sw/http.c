@@ -41,9 +41,14 @@ static uint32_t wait_from;
 
 void http_stats_clear(void) { memset(&http_stats, 0, sizeof(http_stats)); }
 
-// the response
-static char hdr[768];
-static uint16_t hdr_n;
+// the response; its head is taken a line at a time: only the status line and Content-Length matter,
+// the rest of a long line is dropped. The whole head was kept in 768 bytes before; Cloudflare's head is
+// 680..740 bytes (its Report-To line ~270, varies; a proxy on the way may add more), a user saw
+// "Bad response from the server" on dl.karabas.uk 2026-12-12: most likely a head over 768.
+#define HEAD_MAX 16384           // a head longer than this is not HTTP
+static char hdr[64];
+static uint8_t hdr_n;
+static uint16_t head_n, head_line;
 static uint8_t in_body;
 static int status;
 static uint32_t length, got, wait_until;
@@ -78,28 +83,25 @@ static void ask(void) {
   send_cmd(recv_cmd);
 }
 
-// the head of the response: the status, Content-Length
-static void parse_head(void) {
+// a line of the head (cut to the size of hdr): the status line first, then Content-Length
+static void head_line_end(void) {
   hdr[hdr_n] = 0;
-  status = 0;
-  if (!strncmp(hdr, "HTTP/1.", 7)) status = atoi(hdr + 9);
-  for (char *p = hdr; (p = strchr(p, '\n')) != 0; ) {
-    p++;
-    if (!strncasecmp(p, "Content-Length:", 15)) { length = strtoul(p + 15, 0, 10); has_length = 1; }
-  }
+  if (!head_line++) { if (!strncmp(hdr, "HTTP/1.", 7)) status = atoi(hdr + 9); }
+  else if (!strncasecmp(hdr, "Content-Length:", 15)) { length = strtoul(hdr + 15, 0, 10); has_length = 1; }
+  hdr_n = 0;
 }
 
 static void body(const uint8_t *d, uint32_t n) {
   while (n && !in_body) {
-    if (hdr_n >= sizeof(hdr) - 1) { fail("Bad response from the server"); return; }
-    hdr[hdr_n++] = (char) *d++;
+    char c = (char) *d++;
     n--;
-    if (hdr_n >= 4 && !memcmp(hdr + hdr_n - 4, "\r\n\r\n", 4)) {
-      parse_head();
-      in_body = 1;
-      if (status != 200 && status != 206) { fail(status == 404 ? "Not on the server (404)" : "Server error"); return; }
-      if (!has_length) { fail("Bad response from the server"); return; }
-    }
+    if (++head_n > HEAD_MAX) { fail("Bad response from the server (head)"); return; }
+    if (c == '\r') continue;
+    if (c != '\n') { if (hdr_n < sizeof(hdr) - 1) hdr[hdr_n++] = c; continue; }
+    if (hdr_n) { head_line_end(); continue; }
+    in_body = 1;                           // the empty line: the end of the head
+    if (status != 200 && status != 206) { fail(status == 404 ? "Not on the server (404)" : "Server error"); return; }
+    if (!has_length) { fail("Bad response from the server (no length)"); return; }
   }
   if (!n || step == S_ERROR) return;
   if (got + n > length) n = length - got;
@@ -193,7 +195,7 @@ void http_get(const char *host, int port, const char *path, uint32_t from, http_
   snprintf(start_cmd, sizeof(start_cmd), "AT+CIPSTART=\"TCP\",\"%s\",%d", host, port);
   sink = to;
   err = 0;
-  hdr_n = 0; in_body = 0; status = 0; length = 0; got = 0; has_length = 0;
+  hdr_n = 0; head_n = 0; head_line = 0; in_body = 0; status = 0; length = 0; got = 0; has_length = 0;
   closed = connected = send_ok = ipd = 0;
   step = S_MODE;
   send_cmd("AT+CIPRECVMODE=1");
