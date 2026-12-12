@@ -130,7 +130,14 @@ int main(int argc, char **argv) {
   if (download("index.txt", 0, 1 << 20) != HTTP_DONE || got_n != n) { printf("Mirror 1 index.txt: %s\n", http_error()); errors++; }
   else if (download("index.txt", 100, 1 << 20) != HTTP_DONE || http_status() != 206 || got_n != n - 100) { printf("Mirror 1 range: %d\n", http_status()); errors++; }
   else printf("Mirror 1 (port 8095): index.txt and a range ok\n");
-  srv_host = "83.69.2.63";
+  // the CDN: a head of more than 1 KB (Cloudflare's Report-To made longer; the whole head was kept in 768 bytes before 2026-12-12)
+  srv_host = "dl.karabas.uk"; srv_port = 80;
+  ref = fake_mirror_read("index.txt", &n);
+  if (download("index.txt", 0, 1 << 20) != HTTP_DONE || got_n != n || memcmp(got, ref, n)) { printf("CDN index.txt: %s\n", http_error()); errors++; }
+  else if (download("index.txt", 100, 1 << 20) != HTTP_DONE || http_status() != 206 || got_n != n - 100 || memcmp(got, ref + 100, n - 100)) { printf("CDN range: %s\n", http_error()); errors++; }
+  else printf("CDN (a long head): index.txt and a range ok\n");
+  free(ref);
+  srv_host = "83.69.2.63"; srv_port = 8095;
   if (download("index.txt", 0, 1 << 20) != HTTP_DONE || got_n != n) { printf("Mirror 2 index.txt: %s\n", http_error()); errors++; }
   else printf("Mirror 2 (an IP, port 8095): index.txt ok\n");
   { // the addresses of a custom mirror
