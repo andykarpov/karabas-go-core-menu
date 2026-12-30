@@ -24,6 +24,16 @@ NET "UART_CTS"         LOC="R12"    | IOSTANDARD = LVCMOS33;
 # HyperRAM of the module: not used, its select high (the other lines are not driven)
 NET "HR_CS_N"          LOC="T5"    | IOSTANDARD = LVCMOS33;
 
+# The LVDS panel (kg_lvds_panel), bank 2; LVDS_D3 (M12 / M11) is not used: 6 bits a colour
+NET "LVDS_P<0>"        LOC="M9"    | IOSTANDARD = LVDS_33; # LVDS_D0P
+NET "LVDS_N<0>"        LOC="N8"    | IOSTANDARD = LVDS_33; # LVDS_D0N
+NET "LVDS_P<1>"        LOC="R9"    | IOSTANDARD = LVDS_33; # LVDS_D1P
+NET "LVDS_N<1>"        LOC="T9"    | IOSTANDARD = LVDS_33; # LVDS_D1N
+NET "LVDS_P<2>"        LOC="N9"    | IOSTANDARD = LVDS_33; # LVDS_D2P
+NET "LVDS_N<2>"        LOC="P9"    | IOSTANDARD = LVDS_33; # LVDS_D2N
+NET "LVDS_P<3>"        LOC="L10"   | IOSTANDARD = LVDS_33; # LVDS_CKP
+NET "LVDS_N<3>"        LOC="M10"   | IOSTANDARD = LVDS_33; # LVDS_CKN
+
 # ESP32-S3 I2S
 NET "ESP32_PCM_RLCK"   LOC="R2"    | IOSTANDARD = LVCMOS33; # UBUS_24
 NET "ESP32_PCM_DAT"    LOC="R1"    | IOSTANDARD = LVCMOS33; # UBUS_25
@@ -271,3 +281,14 @@ TIMESPEC "TS_CPU_TO_MCU" = FROM "TG_CLK_CPU" TO "TG_CLK_MCU" 31.25 ns DATAPATHON
 INST "hdmi_top/hdmi_tx/ser_d_*" TNM = "TG_SER_D";
 INST "hdmi_top/hdmi_tx/chn*shift_r_*" TNM = "TG_SER_SHIFT";
 TIMESPEC "TS_SER_D" = FROM "TG_SER_D" TO "TG_SER_SHIFT" 3.5 ns DATAPATHONLY;
+
+# The panel (kg_lvds_panel): its own PLL on CLK_50MHZ (VCO 700 MHz), panel/pll_clk<1> 100 MHz, derived from CLK_50MHZ. Between
+# it and the pixel clock of the menu there are only the block RAMs of the ring and synchronisers (the frame toggle, the
+# mode, held for a frame), from clk_cpu the switch of the outputs: the data paths bounded by one period.
+NET "panel/pll_clk<1>" TNM_NET = "TG_CLK_LCD";
+TIMESPEC "TS_PIX_TO_LCD" = FROM "TG_CLK_PIX" TO "TG_CLK_LCD" 10 ns DATAPATHONLY;
+TIMESPEC "TS_LCD_TO_PIX" = FROM "TG_CLK_LCD" TO "TG_CLK_PIX" 10 ns DATAPATHONLY;
+TIMESPEC "TS_CPU_TO_LCD" = FROM "TG_CLK_CPU" TO "TG_CLK_LCD" 10 ns DATAPATHONLY;
+# The PLL of the panel next to the pin of the clock and to the BUFPLL of bank 2, that of the core in the upper half
+INST "panel/pll/pll_base_inst" LOC = "PLL_ADV_X0Y0";
+INST "pll/pll_base_inst" LOC = "PLL_ADV_X0Y1";

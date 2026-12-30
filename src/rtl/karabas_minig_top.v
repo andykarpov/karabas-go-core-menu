@@ -25,7 +25,7 @@
 ------------------------------------------------------------------------------------------------------------------*/
 
 // HW_ID3: defined in karabas_minig.xst. HW_ID4 (karabas_notebook.xst): the Karabas Notebook, a Mini G without the CF
-// card (its lines are the LVDS panel, not driven yet, and the HyperRAM) and with p and n of HDMI swapped.
+// card (its lines are the LVDS panel, kg_lvds_panel, and the HyperRAM) and with p and n of HDMI swapped.
 
 module karabas_minig_top (
     //---------------------------
@@ -82,6 +82,8 @@ module karabas_minig_top (
     //---------------------------
 `ifdef HW_ID4
     output wire           HR_CS_N,
+    output wire [3:0]     LVDS_P,       // the panel: D0, D1, D2, CK
+    output wire [3:0]     LVDS_N,
 `else
     output wire [2:0]     WA,
     output wire [1:0]     WCS_N,
@@ -169,13 +171,27 @@ wire snd_t;
 // 800 x 600), clk_8 8 MHz (/75: FT_CLK_OUT), clk_cpu 75 MHz (/8: the menu CPU, the SRAM, the MCU link, the ESP and
 // MIDI uarts), 25 MHz (/24: the pixel clock of 640 x 480). The PLL outputs of 40 and 25 MHz have no BUFG in
 // kg_pll: 40 MHz drives the BUFG of clk_sys, both the BUFGMUX of the pixel clock clk_pix (below).
+// the clock pin: the Notebook has a second PLL on it. The pin (T8, bank 2) reaches the PLL of the lower half directly: that
+// one is of the panel (its BUFPLL is in bank 2 too), the PLL of the core is in the upper half, through a BUFG (ucf)
+`ifdef HW_ID4
+wire clk50_pin, clk50;
+IBUFG ibufg_clk50(.I(CLK_50MHZ), .O(clk50_pin));
+BUFG bufg_clk50(.I(clk50_pin), .O(clk50));
+`else
+wire clk50 = CLK_50MHZ;
+`endif
 wire [5:0] pll_clk;
 kg_pll #(
     .DIVCLK_DIVIDE(1), .CLKFBOUT_MULT(12),
     .CLKOUT0_DIVIDE(15), .CLKOUT1_DIVIDE(75), .CLKOUT2_DIVIDE(8), .CLKOUT3_DIVIDE(24),
-    .BUFG_MASK(6'b000110)
+    .BUFG_MASK(6'b000110),
+`ifdef HW_ID4
+    .IBUFG(0)
+`else
+    .IBUFG(1)
+`endif
 ) pll (
-    .clk_in              (CLK_50MHZ),
+    .clk_in              (clk50),
     .rst                 (1'b0),
     .clk_out             (pll_clk),
     .locked              (locked)
@@ -353,8 +369,14 @@ menu_midi_mux midi_mux (
     .tx_data(midi_data), .tx_wr(midi_wr)
 );
 
+`ifdef HW_ID4
+localparam [15:0] CORE_CAPS = 16'h1210;    // bit 12: the core drives the panel from INIT 0 to INIT 1
+`else
+localparam [15:0] CORE_CAPS = 16'h0210;
+`endif
+wire core_busy;                            // SYS INIT, 1 from the start
 kg_mcu2 #(
-    .CAPS(16'h0210), .SW_N(2), .CS_FILTER(3), // CAPS bit 9 MIDI IN, bit 4 the core drives LD_READY (the menu program is loaded into the SRAM)
+    .CAPS(CORE_CAPS), .SW_N(2), .CS_FILTER(3), // CAPS bit 9 MIDI IN, bit 4 the core drives LD_READY (the menu program is loaded into the SRAM)
     .ENABLE_OSD(1), .ENABLE_PORTS(4'b0110), .PORT_IN_AW(6),
     .ENABLE_FT(1), .ENABLE_SD2(1),
     .ENABLE_RPC(1), .RPC_SERVICES(16'h002F)    // SYS, CFG, CORES, HID, UPDATE (karabas-go-firmware docs/link_v2.md 5.9)
@@ -364,7 +386,7 @@ kg_mcu2 #(
     .MCU_SPI_FT_SS(MCU_IO[3]), .MCU_SPI_SD2_SS(MCU_IO[2]),
 
     .SW(), .SW_WR(), .SW_INDEX(), .SW_VALUE(), .HW_ID(), .DVI_ONLY(dvi_only), .CORE_BUILD(), .FW_BUILD(),
-    .BUSY(), .BTNS(), .RELOAD_REQ(1'b0), .RELOAD_CORE(8'd0),
+    .BUSY(core_busy), .BTNS(), .RELOAD_REQ(1'b0), .RELOAD_CORE(8'd0),
     .KBD(kbd), .KBD_WR(kbd_wr), .PS2_CODE(), .PS2_KIND(), .PS2_WR(), .MS_X(ms_x), .MS_Y(ms_y), .MS_Z(ms_z),
     .MS_B(ms_b), .MS_WR(ms_wr), .JOY_L(joy_l), .JOY_R(joy_r), .JOY_WR(), .PS2_CMD(16'h0000), .PS2_CMD_WR(1'b0),
     .LD_KIND(ld_kind), .LD_SLOT(), .LD_SIZE(), .LD_START(), .LD_ACTIVE(ld_active), .LD_END(ld_end),
@@ -480,5 +502,19 @@ kg_l2_osd_overlay #(.SCALE(2)) overlay(
     .clk(clk_pix), .rgb_i(bg_rgb), .hs_i(bg_hs), .vs_i(bg_vs), .de_i(bg_de),
     .rgb_o({ osd_r, osd_g, osd_b }), .hs_o(video_hs), .vs_o(video_vs), .de_o(video_de)
 );
+
+//--------- the panel of the Notebook ---------
+// the same picture as HDMI, scaled to 1024 x 768 (kg_panel_scaler: the numbers of the two modes). 640 x 480 needs 24
+// lines of the ring (its frame has more lines than the panel takes): 2 x 8K x 24 bits, 24 block RAMs
+`ifdef HW_ID4
+kg_lvds_panel #(
+    .BITS(8), .BANK_AW(13),
+    .M640_HTOT(2074), .M640_LINES(810), .M640_DELAY(11000), .M640_RING(12),
+    .M800_HTOT(2062), .M800_LINES(804), .M800_DELAY(6000), .M800_RING(2)
+) panel (
+    .clk50(clk50_pin), .on(~core_busy), .sclk(clk_pix), .s_rgb({ osd_r, osd_g, osd_b }), .s_de(video_de),
+    .lvds_p(LVDS_P), .lvds_n(LVDS_N), .locked()
+);
+`endif
 
 endmodule
