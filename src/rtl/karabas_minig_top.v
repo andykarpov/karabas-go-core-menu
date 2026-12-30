@@ -24,7 +24,8 @@
 -- EU, 2026
 ------------------------------------------------------------------------------------------------------------------*/
 
-// HW_ID3: defined in karabas_minig.xst
+// HW_ID3: defined in karabas_minig.xst. HW_ID4 (karabas_notebook.xst): the Karabas Notebook, a Mini G without the CF
+// card (its lines are the LVDS panel, not driven yet, and the HyperRAM) and with p and n of HDMI swapped.
 
 module karabas_minig_top (
     //---------------------------
@@ -79,12 +80,16 @@ module karabas_minig_top (
     output wire           FT_CLK_OUT,
 
     //---------------------------
+`ifdef HW_ID4
+    output wire           HR_CS_N,
+`else
     output wire [2:0]     WA,
     output wire [1:0]     WCS_N,
     output wire           WRD_N,
     output wire           WWR_N,
     output wire           WRESET_N,
     inout wire [15:0]     WD,
+`endif
 
     //---------------------------    
     output wire           TAPE_OUT,
@@ -135,10 +140,15 @@ assign FLASH_HOLD_N       = 1'b1;
 assign SDR_WE_N           = 1'b1;
 assign SDR_CAS_N          = 1'b1;
 assign SDR_RAS_N          = 1'b1;
+`ifdef HW_ID4
+assign HR_CS_N            = 1'b1;
+`else
 assign WCS_N              = 1'b1;
 assign WRD_N              = 1'b1;
 assign WWR_N              = 1'b1;
 assign WRESET_N           = 1'b1;
+assign WA                 = 3'b000;
+`endif
 // MIDI_TX: the thru of a USB MIDI keyboard (PORT 2 of kg_mcu2) to the SAM2695, below
 wire [7:0] midi_data;
 wire midi_wr;
@@ -147,7 +157,6 @@ assign SDR_A              = 13'b0;
 assign SDR_CLK            = 1'b1;
 assign SDR_BA             = 2'b11;
 assign SDR_DQM            = 2'b11;
-assign WA                 = 3'b000;
 assign ESP32_SPI_CS_N     = 1'b1;
 
 // system clocks
@@ -218,7 +227,12 @@ wire video_hs, video_vs, video_de;
 
 // hdmi: the syncs of 640 x 480 are negative (mode_pix 0), those of 800 x 600 positive
 wire mode_pix;                    // menu_video: vmode in clk_pix
-hdmi_top #(.SAMPLERATE(48000), .CLKRATE(40000000)) hdmi_top(
+`ifdef HW_ID4
+localparam TMDS_INVERT = 1;
+`else
+localparam TMDS_INVERT = 0;
+`endif
+hdmi_top #(.SAMPLERATE(48000), .CLKRATE(40000000), .INVERT(TMDS_INVERT)) hdmi_top(
     .clk_pix            (clk_pix),
     .clk_ref            (clk_sys),
     .mode               (vmode_sys),
