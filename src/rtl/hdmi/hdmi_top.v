@@ -15,7 +15,8 @@
 
 module hdmi_top #(
 	parameter SAMPLERATE = 44100,
-	parameter CLKRATE = 40000000 // clk_ref
+	parameter CLKRATE = 40000000, // clk_ref
+	parameter INVERT = 0         // 1: p and n of the four pairs are swapped at the socket (the Notebook)
 ) (
 	input wire clk_pix,   // the pixel clock of the video
 	input wire clk_ref,   // clk_sys, 40 MHz
@@ -110,7 +111,7 @@ always @(posedge p_clk_int) begin
 end
 
 // hdmi tx
-hdmi_tx #(.SAMPLE_FREQ(SAMPLERATE), .INPUT_REG(1), .OUTPUT_REG(1)) hdmi_tx(   // INPUT_REG: the video -> the TMDS encoders (Mini G coremode -1.5 ns); OUTPUT_REG: the encoder -> serializer path (-0.73 ns)
+hdmi_tx #(.SAMPLE_FREQ(SAMPLERATE), .INPUT_REG(1), .OUTPUT_REG(1), .INVERT_ALL(INVERT)) hdmi_tx(   // INPUT_REG: the video -> the TMDS encoders (Mini G coremode -1.5 ns); OUTPUT_REG: the encoder -> serializer path (-0.73 ns)
 	.clk(p_clk_int),
 	.sclk(clk_hdmi),
 	.sclk_n(clk_hdmi_n),

@@ -1,8 +1,8 @@
-# Command line build of the boot menu core for the three boards: the steps and options of the ISE 14.7
+# Command line build of the boot menu core for the four boards: the steps and options of the ISE 14.7
 # project navigator (the .xise projects of the boards, removed when this Makefile replaced them).
 #
 #   make                 all the boards (boot.kg)
-#   make go|mini|minig   one board: synthesis, implementation, bitstream, .kg file
+#   make go|mini|minig|notebook   one board: synthesis, implementation, bitstream, .kg file
 #   make minig-xst       one step: <board>-xst (.ngc), <board>-impl (.bin), <board>-core (.kg)
 #   make minig-report    LUTs, slices, block RAMs and the timing result of the last build
 #   make clean           the intermediate files (not the .bin / .kg files, they are in git)
@@ -14,7 +14,7 @@
 
 ISE_SETTINGS ?= /opt/Xilinx/14.7/ISE_DS/settings64.sh
 PART = xc6slx25-ftg256-2
-BOARDS = go mini minig
+BOARDS = go mini minig notebook
 
 SHELL = /bin/bash
 .SHELLFLAGS = -e -o pipefail -c
@@ -39,6 +39,7 @@ JSON = core.json
 MAP_T_go = 1
 MAP_T_mini = 2
 MAP_T_minig = 2
+MAP_T_notebook = 2
 MAP_OPT = -logic_opt off -ol high -xe n -xt 0 -register_duplication off -r 4 -global_opt off -mt 2 -detail -ir off -pr b -lc off -power off
 PAR_OPT = -ol high -xe n -mt 4
 

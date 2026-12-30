@@ -1,6 +1,6 @@
 # Karabas Go Menu Core
 
-The boot core of the Karabas Go, Mini and Mini G boards: it shows the core selector and Setup and asks the firmware to load the chosen core.
+The boot core of the Karabas Go, Mini, Mini G and Notebook boards: it shows the core selector and Setup and asks the firmware to load the chosen core.
 
 The core draws the menu itself: a VexRiscv soft CPU in the FPGA, its program (`src/sw`, built into `src/roms/menu.bin`) and sounds loaded from the ROMs of `boot.kg` into the SRAM, 800 x 600 frame buffers in the SRAM. It talks to the firmware over the RPC target of link v2 (the core list, karabas.ini, the clock, the USB gamepads). The menu is updated with `boot.kg`, without a firmware flash. See `docs/PLAN.md` and `docs/RPC.md`.
 
